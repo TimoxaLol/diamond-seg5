@@ -226,9 +226,9 @@ const CAMS = {
     { f: 3311, pos: [0.7, 2.00, 5.40], look: [0.20, 1.40, 0.30], fov: 46, roll: 1 },
   ],
   final_table: [
-    { f: 3312, pos: [0.30, 1.65, 0.95], look: [0.00, 0.98, -0.90], fov: 42, roll: -2, cut: true },
-    { f: 3370, pos: [-0.15, 1.48, 0.55], look: [0.00, 0.98, -0.90], fov: 39, roll: 1 },
-    { f: 3429, pos: [-0.45, 1.38, 0.35], look: [0.00, 0.98, -0.90], fov: 37, roll: -1 },
+    { f: 3312, pos: [0.28, 1.80, 1.12], look: [0.00, 0.98, -0.90], fov: 46, roll: -2, cut: true },
+    { f: 3370, pos: [0.20, 1.72, 1.02], look: [0.00, 0.98, -0.90], fov: 45, roll: 1 },
+    { f: 3429, pos: [0.10, 1.65, 0.94], look: [0.00, 0.98, -0.90], fov: 44, roll: -1 },
   ],
   final_pull: [
     { f: 3430, pos: [0.25, 1.75, 1.50], look: [0.00, 1.05, -1.10], fov: 46, roll: 1 },
@@ -318,7 +318,7 @@ export const SET_BOUNDS = {
 // ---------- collision contract (single source of truth for authoring check & render log) ----------
 // Doodle cards are 900x1000 design space on CM*0.9 x CM planes; inked arms reach ±0.89*s world units.
 // Footprints use that real inked width, not the torso width, so arms never clip into other actors or props.
-export const CARD_HW = 0.89, CARD_HZ = 0.14;
+export const CARD_HW = 0.80, CARD_HZ = 0.14;
 export const COL_CHAIRS = [-2.2, -0.8, 0.8, 2.2];
 const BOX = (x0, x1, z0, z1, name) => ({ x0, x1, z0, z1, name });
 export const PROP_BOXES = {

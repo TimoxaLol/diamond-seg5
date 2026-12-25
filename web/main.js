@@ -311,7 +311,7 @@ const bank = new THREE.Group(); scene.add(bank);
     pourGems.push(g);
   }
   // bank check + release document (each flush on its own surface, no overlapping props)
-  const check = paperOn(bank, M.check, 0.48, 0.22, -0.35, 0.934, -0.40);
+  const check = paperOn(bank, M.check, 0.56, 0.26, 0.06, 0.948, -0.46);
   paperOn(bank, M.genuine, 0.34, 0.44, -1.00, 0.933, -0.80);
   // single cut diamond for final still-life
   const finalGem = gemMesh(M.diamond, 0.105, 0.16, bank, false);

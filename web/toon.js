@@ -47,35 +47,37 @@ const shade = (hex, k) => {
 };
 
 // absolute [x, z] in raw doodle metres (side = -1 front/left arm, +1 back/right arm)
+// Raised hands stay clearly outside the head circle (radius 0.27) so arm lines
+// are never hidden behind the head — no "detached hand" artefacts.
 const POSES = {
   hang:     (s) => [s * 0.25, 0.43],
-  desk:     (s) => [s * 0.21, 0.58],
-  table:    (s) => [s * 0.26, 0.80],
-  hold:     (s) => [s * 0.22, 0.72],
-  pointUp:  (s) => [s * 0.38, 1.04],
-  pointFwd: (s) => [s * 0.45, 0.76],
-  handsUp:  (s) => [s * 0.34, 1.00],
-  wave:     (s) => [s * 0.36, 1.02],
-  reach:    (s) => [s * 0.48, 0.72],
-  shrug:    (s) => [s * 0.38, 0.82],
+  desk:     (s) => [s * 0.24, 0.58],
+  table:    (s) => [s * 0.28, 0.80],
+  hold:     (s) => [s * 0.26, 0.72],
+  pointUp:  (s) => [s * 0.42, 1.04],
+  pointFwd: (s) => [s * 0.46, 0.76],
+  handsUp:  (s) => [s * 0.40, 0.98],
+  wave:     (s) => [s * 0.42, 1.00],
+  reach:    (s) => [s * 0.46, 0.72],
+  shrug:    (s) => [s * 0.42, 0.82],
   cross:    (s) => [s * 0.16, 0.60],
-  cup:      (s) => [s * 0.24, 0.96],
-  carry:    (s) => [s * 0.26, 0.58],
+  cup:      (s) => [s * 0.40, 0.96],
+  carry:    (s) => [s * 0.28, 0.58],
   hide:     (s) => [s * 0.10, 0.42],
-  bid:      (s) => [s * 0.36, 1.12],
-  loupe:    (s) => [s * 0.20, 0.98],
-  stamp:    (s) => [s * 0.30, 0.78],
+  bid:      (s) => [s * 0.42, 1.10],
+  loupe:    (s) => [s * 0.24, 0.98],
+  stamp:    (s) => [s * 0.34, 0.78],
 };
 
 function handPos(pose, side, f, walk, stride, phase = 0) {
   let [x, z] = (POSES[pose] || POSES.hang)(side);
   if (['wave', 'bid', 'shrug'].includes(pose)) {
-    const w = f * 0.42 + phase, amp = pose === 'bid' ? 0.10 : 0.08;
+    const w = f * 0.42 + phase, amp = pose === 'bid' ? 0.08 : 0.06;
     x += Math.sin(w) * amp; z += Math.cos(w) * 0.06;
   }
   if (['handsUp', 'cup'].includes(pose)) {
     const w = f * 0.26 + phase;
-    z += Math.sin(w) * 0.035; x += side * Math.sin(w) * 0.025;
+    z += Math.sin(w) * 0.035; x += side * Math.sin(w) * 0.02;
   }
   if (['pointUp', 'pointFwd'].includes(pose)) {
     z += Math.sin(f * 0.28 + phase) * 0.03;
@@ -85,11 +87,11 @@ function handPos(pose, side, f, walk, stride, phase = 0) {
     z += Math.sin(f * 0.16 + phase) * 0.012;
   }
   if (walk && ['hang', 'desk', 'carry', 'cross'].includes(pose)) {
-    x += -side * stride * 0.11;
+    x += -side * stride * 0.09;
     z += Math.abs(stride) * 0.07;
   }
   // keep hands (with their 30 px ink circle) inside the 900x1000 card — no clipped arms
-  return [clamp(x, -0.60, 0.60), clamp(z, 0.06, 1.18)];
+  return [clamp(x, -0.52, 0.52), clamp(z, 0.06, 1.16)];
 }
 
 // ---------- 2D held props (drawn anchored to a hand) ----------
