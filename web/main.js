@@ -1,5 +1,6 @@
 import * as THREE from './lib/three.module.js';
 import * as P from './paint.js';
+import * as A from './art.js';
 import { SHOTS, TOTAL, shotAt, camAt, dofAt, LIGHTS, lightFor, actorsAt, worldAt, captionAt, checkActorCollisions } from './story.js';
 
 const W = 1080, H = 1920;
@@ -9,6 +10,18 @@ renderer.setPixelRatio(1); renderer.setSize(W, H, false);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
+
+// Real public-domain reproductions from Wikimedia Commons (1911 Salon Carré hang + Louvre Italian works)
+const loader = new THREE.TextureLoader();
+const IMG = {};
+const IMAGE_KEYS = ['mona_lisa', 'veronese_simon', 'correggio', 'titian_allegory',
+  'belle_ferronniere', 'castiglione', 'virgin_rocks', 'saint_anne', 'wedding_cana'];
+await Promise.all(IMAGE_KEYS.map((k) => new Promise((resolve) => {
+  loader.load(`./art_img/${k}.jpg`,
+    (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; IMG[k] = t; resolve(); },
+    undefined,
+    () => { IMG[k] = P.tex(A.monaLisa(220)); resolve(); });
+})));
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, W / H, 0.06, 400);
@@ -20,13 +33,27 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // ---------- toon materials ----------
 const grad = (() => { const d = new Uint8Array([90, 90, 90, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 2, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 const toon = (opts) => new THREE.MeshToonMaterial({ gradientMap: grad, ...opts });
-const texM = (c, rx_ = 1, ry_ = 1, color = '#ffffff', clamp = false) => toon({ map: P.tex(c, rx_, ry_, clamp), color });
+const texM = (c, rx_ = 1, ry_ = 1, color = '#ffffff', clampTex = false) => toon({ map: P.tex(c, rx_, ry_, clampTex), color });
+const paintTexM = (t, color = '#ffffff') => toon({ map: t, color });
 
 const M = {
-  parquet: texM(P.parquet(21), 3, 3),
-  hallFloor: texM(P.planks(11), 3, 3),
-  wall: texM(P.officeWall(22), 2, 1),
-  greenWall: texM(P.plaster(28, 130), 2, 1),
+  parquet: texM(A.versaillesParquet(201), 4, 4),
+  louvreWall: texM(A.louvreWall(202), 3, 1),
+  damask: texM(A.damask(203, 350), 3, 1),
+  damaskBlue: texM(A.damask(205, 215), 2, 1),
+  cobble: texM(A.cobble(230), 6, 6),
+  plasterItaly: texM(A.plasterItaly(255), 2, 1),
+  courtWood: texM(A.courtWood(250), 3, 3),
+  leather: texM(A.leatherCase(260), 1, 1),
+  newsFront: texM(A.newsFront('MONA LISA VOLÉE!', 'КРАЖА ВЕКА В ЛУВРЕ', '22 АВГУСТА 1911'), 1, 1, '#ffffff', true),
+  newsExtra: texM(A.newsFront('LE VOL DU SIÈCLE', 'LA JOCONDE DISPARUE', '22 AOÛT 1911'), 1, 1, '#ffffff', true),
+  newsDaily: texM(A.newsFront('UN NOUVEAU TÉMOIN', 'POLICE À L’ŒUVRE', '25 AOÛT 1911'), 1, 1, '#ffffff', true),
+  repro: texM(A.reproSheet('ДЖОКОНДА'), 1, 1, '#ffffff', true),
+  louvreSign: texM(A.stoneSign('LOUVRE', 'MUSÉE NATIONAL'), 1, 1, '#ffffff', true),
+  chalk12: texM(A.chalkBoard('12', 'ВМЕСТО 116'), 1, 1, '#ffffff', true),
+  chalk6: texM(A.chalkBoard('6', 'МЕСЯЦЕВ ТЮРЬМЫ'), 1, 1, '#ffffff', true),
+  oldMasterA: texM(A.oldMaster(210, 'portrait'), 1, 1, '#ffffff', true),
+  oldMasterB: texM(A.oldMaster(212, 'landscape'), 1, 1, '#ffffff', true),
   stone: texM(P.stone(63), 2, 1),
   stone2: texM(P.stone(64, '#bca88a'), 1, 1),
   walnut: texM(P.walnut(23), 1, 1),
@@ -34,55 +61,43 @@ const M = {
   burlap: texM(P.burlap(61), 1, 1),
   velvet: texM(P.velvet(62, 225), 1, 1),
   velvetRed: texM(P.velvet(66, 355), 1, 1),
-  desert: texM(P.desertGround(64), 5, 5),
   sidewalk: texM(P.sidewalk(33), 3, 1),
   asphalt: texM(P.asphalt(34), 4, 4),
   brick: texM(P.brick(35, 16), 1, 1),
   brick2: texM(P.brick(45, 32), 1, 1),
-  roof: texM(P.roof(9), 2, 1),
   metal: texM(P.metal(36), 1, 1),
-  money: texM(P.banknotes(37), 1, 1),
   shade: texM(P.lampshade(38), 1, 1),
-  check: texM(P.bankCheck('600 000'), 1, 1, '#ffffff', true),
-  news: texM(P.newspaper(), 1, 1, '#ffffff', true),
-  map: texM(P.claimMap(), 1, 1, '#ffffff', true),
-  charter: texM(P.charter('КОМПАНИЯ', '10 000 000'), 1, 1, '#ffffff', true),
-  claimSign: texM(P.woodSign('АЛМАЗНОЕ МЕСТОРОЖДЕНИЕ'), 1, 1, '#ffffff', true),
-  bankSign: texM(P.woodSign('БАНК КАЛИФОРНИИ', '#26374c', '#f0dfb8'), 1, 1, '#ffffff', true),
-  jewelSign: texM(P.woodSign('ЮВЕЛИРНАЯ МАСТЕРСКАЯ', '#24423d', '#e9dfc2'), 1, 1, '#ffffff', true),
-  priceNY: texM(P.plaque('$150 000', '#e8d8b4', '#6b2420'), 1, 1, '#ffffff', true),
-  priceLDN: texM(P.plaque('$20 000', '#e2d6b6', '#3d4c5c'), 1, 1, '#ffffff', true),
-  genuine: texM(P.paperNote('ПОДЛИННЫЕ'), 1, 1, '#ffffff', true),
+  money: texM(P.banknotes(37), 1, 1),
+  paperNote: texM(P.paperNote('ДЕЛО № 1911', 'ЛУВР • ПАРИЖ'), 1, 1, '#ffffff', true),
+  woodSign: texM(P.woodSign('ПРЕССА', '#3a2a1e', '#efe0b8'), 1, 1, '#ffffff', true),
+  capitalSign: texM(P.woodSign('ПАРИЖ • 1911', '#26374c', '#f0dfb8'), 1, 1, '#ffffff', true),
   cream: toon({ color: '#f0e4ce' }),
   white: toon({ color: '#f8f4eb' }),
   darkWood: toon({ color: '#5b3a24' }),
   trim: toon({ color: '#e6d9bd' }),
+  gilt: toon({ color: '#b89044' }),
+  giltBright: toon({ color: '#e3be62' }),
+  giltDark: toon({ color: '#6d5226' }),
   brass: toon({ color: '#d0a54c' }),
   gold: toon({ color: '#e5b83c' }),
   silver: toon({ color: '#d3d8e0' }),
   iron: toon({ color: '#49545c' }),
+  ironDark: toon({ color: '#23262c' }),
   red: toon({ color: '#c6292e' }),
   green: toon({ color: '#3f7a44' }),
   leaf: toon({ color: '#4d8b46' }),
   pot: toon({ color: '#b76a45' }),
   sandStone: toon({ color: '#b5966c' }),
-  rock: toon({ color: '#9b8366' }),
   crack: toon({ color: '#2c211a' }),
-  diamond: toon({ color: '#e6f7ff', emissive: '#4d7d9a', emissiveIntensity: 0.20 }),
-  ruby: toon({ color: '#d52b3a', emissive: '#7d1520', emissiveIntensity: 0.18 }),
-  sapphire: toon({ color: '#2b66d4', emissive: '#132f73', emissiveIntensity: 0.18 }),
-  emerald: toon({ color: '#2a9e5c', emissive: '#0f4c28', emissiveIntensity: 0.15 }),
-  rough: toon({ color: '#aeb7bd' }),
-  blueBox: toon({ color: '#2f7bc0' }),
-  glass: new THREE.MeshBasicMaterial({ color: '#d9eef8', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
+  void: new THREE.MeshBasicMaterial({ color: '#0c0809', side: THREE.DoubleSide }),
+  glass: new THREE.MeshBasicMaterial({ color: '#d9eef8', transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide }),
   bulb: new THREE.MeshBasicMaterial({ color: '#fff0c2' }),
-  sackInside: new THREE.MeshBasicMaterial({ color: '#140d0b', side: THREE.BackSide }),
+  fire: new THREE.MeshBasicMaterial({ color: '#ffae55' }),
   windowDark: toon({ color: '#3a4d64' }),
-  leather: toon({ color: '#6d3f28' }),
+  linen: toon({ color: '#ece7da' }),
 };
-const ink = (c, rx, ry) => new THREE.MeshBasicMaterial({ map: P.tex(c, rx, ry), side: THREE.DoubleSide, fog: false, depthWrite: false });
-M.townDay = ink(P.townView(32, false));
-M.townDusk = ink(P.townView(52, true));
+const paintingMat = (key) => paintTexM(IMG[key]);
+M.monaPainting = paintingMat('mona_lisa');
 
 // ---------- ink / normal-depth contract ----------
 const ndMat = new THREE.ShaderMaterial({
@@ -112,7 +127,7 @@ const plane = (w, h, mat, x, y, z, parent, opts = {}) => {
   const m = add(new THREE.PlaneGeometry(w, h), mat, x, y, z, parent, { cast: false, ...opts });
   m.userData.ndSkip = opts.ndSkip ?? false; return m;
 };
-// Document on a surface: one crisp 0..1 UV face, never tiled or clipped by repeat wrapping.
+// Document on a surface: one crisp 0..1 UV face, flush with the surface.
 const paperOn = (parent, mat, w, d, x, y, z, rotY = 0) => {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; parent.add(g);
   add(box(w, 0.006, d), M.cream, 0, 0, 0, g, { cast: false });
@@ -120,70 +135,28 @@ const paperOn = (parent, mat, w, d, x, y, z, rotY = 0) => {
   p.rotation.x = -Math.PI / 2;
   return g;
 };
-// A faceted gem: crown cone + pavilion inverted cone + girdle
-const gemMesh = (mat, r = 0.06, h = 0.09, parent = scene, rough = false) => {
-  const g = new THREE.Group();
-  const top = add(new THREE.ConeGeometry(r, h * 0.52, rough ? 7 : 8), mat, 0, h * 0.26, 0, g);
-  const bot = add(new THREE.ConeGeometry(r, h * 0.55, rough ? 7 : 8), mat, 0, -h * 0.275, 0, g);
-  bot.rotation.x = Math.PI; top.rotation.y = Math.PI / 8;
-  parent.add(g);
+// Ornate gilded museum frame with real reproduction at exact aspect ratio.
+function framePainting(parent, key, x, y, z, w, h, rotY = 0, opts = {}) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; parent.add(g);
+  const fw = opts.fw ?? 0.09, fd = 0.11;
+  add(box(w + fw * 2, h + fw * 2, fd), M.gilt, 0, 0, 0, g);
+  // carved outer bead & inner bevel (different z from canvas — no coplanar overlap)
+  const rim = 0.032;
+  add(box(w + fw * 2 + rim, rim, 0.04), M.giltBright, 0, h / 2 + fw + rim / 2, fd / 2 + 0.006, g, { cast: false });
+  add(box(w + fw * 2 + rim, rim, 0.04), M.giltBright, 0, -h / 2 - fw - rim / 2, fd / 2 + 0.006, g, { cast: false });
+  add(box(rim, h + fw * 2, 0.04), M.giltBright, -w / 2 - fw - rim / 2, 0, fd / 2 + 0.006, g, { cast: false });
+  add(box(rim, h + fw * 2, 0.04), M.giltBright, w / 2 + fw + rim / 2, 0, fd / 2 + 0.006, g, { cast: false });
+  add(box(w + fw * 0.45, h + fw * 0.45, 0.016), M.giltDark, 0, 0, fd / 2 + 0.010, g, { cast: false });
+  add(new THREE.PlaneGeometry(w, h), opts.mat || paintingMat(key), 0, 0, fd / 2 + 0.020, g, { cast: false });
+  if (opts.glass) plane(w, h, M.glass, 0, 0, fd / 2 + 0.026, g, { ndSkip: true });
+  if (opts.label) add(box(0.32, 0.10, 0.018), M.cream, 0, -h / 2 - fw - 0.18, 0.03, g, { cast: false });
+  if (opts.pegs) {
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.026, 0.026, 0.07, 10), M.ironDark,
+        sx * (w / 2 + fw * 0.55), sy * (h / 2 + fw * 0.55), 0.02, g).rotation.x = Math.PI / 2;
+    }
+  }
   return g;
-};
-// No cross-shaped glints above stones — the faceted gems carry their own highlights.
-
-// ---------- sky & lights ----------
-const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, sunSize: { value: 0 } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.ShaderMaterial({
-  uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
-  vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-  fragmentShader: `uniform vec3 top, hor, sunDir, sunCol; uniform float sunSize; varying vec3 vP;
-    void main(){ float h = clamp(vP.y,0.,1.); vec3 c = mix(hor, top, pow(h, .55)); if(vP.y<0.) c = hor;
-      float s = dot(normalize(vP), normalize(sunDir)); c += sunCol * (smoothstep(1.-sunSize, 1.-sunSize*.6, s) + .35*pow(max(s,0.), 24.)*step(.001,sunSize));
-      gl_FragColor = vec4(c,1.); }`,
-}));
-sky.userData.sky = true; scene.add(sky);
-
-const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 1); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffffff', 2); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
-scene.add(sun); scene.add(sun.target);
-scene.fog = new THREE.Fog('#ffffff', 25, 160);
-const deskLight = new THREE.PointLight('#ffd28a', 1.6, 9, 1.6); deskLight.position.set(-1.3, 1.75, -1.05); scene.add(deskLight);
-const ceilLight = new THREE.PointLight('#ffe3b5', 1.0, 11, 1.4); ceilLight.position.set(0.2, 3.05, -0.3); scene.add(ceilLight);
-
-// ---------- shared interior shell builder ----------
-function room(parent, FX, BZ, FZ, CH, wallMat, floorMat, doorX = [2.6, 3.6]) {
-  add(tbox(FX * 2, 0.12, FZ - BZ, 1.5), floorMat, 0, -0.06, 0, parent, { cast: false });
-  for (const z of [BZ + 0.05, FZ - 0.05]) add(box(FX * 2, 0.16, 0.08), M.trim, 0, 0.08, z, parent);
-  for (const x of [-FX + 0.05, FX - 0.05]) add(box(0.08, 0.16, FZ - BZ), M.trim, x, 0.08, 0, parent);
-  add(tbox(FX * 2, CH, 0.16, 2), wallMat, 0, CH / 2, BZ, parent);
-  add(tbox(0.16, CH, FZ - BZ, 2), wallMat, -FX, CH / 2, 0, parent);
-  add(tbox(0.16, CH, FZ - BZ, 2), wallMat, FX, CH / 2, 0, parent);
-  add(tbox(FX * 2, 0.14, FZ - BZ, 2), M.cream, 0, CH + 0.07, 0, parent, { cast: false });
-  for (const x of [-FX * 0.6, 0, FX * 0.6]) add(tbox(0.18, 0.22, FZ - BZ, 2), M.darkWood, x, CH - 0.11, 0, parent);
-  for (const y of [0.95, 1.02]) add(box(FX * 2, 0.06, 0.05), M.darkWood, 0, y, BZ + 0.10, parent);
-  const fw = (x0, x1, y0, y1) => add(tbox(x1 - x0, y1 - y0, 0.18, 2), wallMat, (x0 + x1) / 2, (y0 + y1) / 2, FZ, parent);
-  const [d0, d1] = doorX;
-  fw(-FX, -2.2, 0, CH); fw(2.2, d0, 0, CH); fw(d1, FX, 0, CH);
-  fw(-2.2, 2.2, 0, 1.0); fw(-2.2, 2.2, 2.75, CH);
-  fw(d0, d1, 2.25, CH);
-  // front window
-  const cx = 0, cy = 1.875, w = 4.4, h = 1.75, z = FZ - 0.04;
-  add(box(w + 0.14, 0.09, 0.14), M.darkWood, cx, cy - h / 2, z, parent);
-  add(box(w + 0.14, 0.09, 0.14), M.darkWood, cx, cy + h / 2, z, parent);
-  add(box(0.09, h, 0.14), M.darkWood, -2.2, cy, z, parent);
-  add(box(0.09, h, 0.14), M.darkWood, 2.2, cy, z, parent);
-  add(box(0.05, h, 0.08), M.darkWood, 0, cy, z, parent);
-  const g = add(new THREE.PlaneGeometry(w, h), M.glass, cx, cy, z, parent, { cast: false });
-  g.userData.ndSkip = true;
-  // door frame (door leaf left ajar for looks, actors never cross the wall)
-  add(box(d1 - d0 + 0.12, 0.09, 0.14), M.darkWood, (d0 + d1) / 2, 2.25, FZ - 0.04, parent);
-  add(box(0.09, 2.25, 0.14), M.darkWood, d0, 1.125, FZ - 0.04, parent);
-  add(box(0.09, 2.25, 0.14), M.darkWood, d1, 1.125, FZ - 0.04, parent);
-  // pendant lamp
-  add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 8), M.darkWood, 0.2, CH - 0.28, -0.3, parent);
-  add(new THREE.ConeGeometry(0.32, 0.22, 18, 1, true), M.shade, 0.2, CH - 0.58, -0.3, parent);
-  add(new THREE.SphereGeometry(0.075, 10, 8), M.bulb, 0.2, CH - 0.68, -0.3, parent, { cast: false });
 }
 const deskLamp = (parent, x, y, z) => {
   const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
@@ -194,6 +167,21 @@ const deskLamp = (parent, x, y, z) => {
   add(new THREE.SphereGeometry(0.06, 10, 8), M.bulb, 0.05, 0.53, 0, g, { cast: false });
   return g;
 };
+const chandelier = (parent, x, y, z, s = 1) => {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); parent.add(g);
+  add(new THREE.CylinderGeometry(0.014, 0.014, 0.9, 8), M.brass, 0, 0.45, 0, g);
+  add(new THREE.TorusGeometry(0.62, 0.035, 8, 24), M.gilt, 0, 0, 0, g).rotation.x = Math.PI / 2;
+  add(new THREE.TorusGeometry(0.38, 0.025, 8, 20), M.giltBright, 0, -0.18, 0, g).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, x1 = Math.cos(a) * 0.62, z1 = Math.sin(a) * 0.62;
+    add(new THREE.CylinderGeometry(0.035, 0.055, 0.18, 8), M.brass, x1, 0.10, z1, g);
+    add(new THREE.ConeGeometry(0.11, 0.14, 10, 1, true), M.shade, x1, 0.24, z1, g);
+    add(new THREE.SphereGeometry(0.048, 8, 6), M.bulb, x1, 0.16, z1, g, { cast: false });
+    const arm = add(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6), M.giltBright, x1 / 2, 0.18, z1 / 2, g);
+    arm.rotation.z = Math.PI / 2; arm.rotation.y = -a;
+  }
+  return g;
+};
 const plant = (parent, x, z, s = 1) => {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); parent.add(g);
   add(new THREE.CylinderGeometry(0.19, 0.14, 0.36, 12), M.pot, 0, 0.18, 0, g);
@@ -202,454 +190,527 @@ const plant = (parent, x, z, s = 1) => {
   for (let i = 0; i < 9; i++) { const a = r() * 6.28, rad = 0.16 + r() * 0.28;
     add(new THREE.SphereGeometry(0.16 + r() * 0.09, 10, 8), M.leaf, Math.cos(a) * rad, 0.95 + r() * 0.65, Math.sin(a) * rad, g).scale.y = 0.75; }
 };
-
-// ---------- SET: BANK (also final still-life) ----------
-const bank = new THREE.Group(); scene.add(bank);
-{
-  const FX = 4.8, BZ = -3.6, FZ = 3.6, CH = 3.5;
-  room(bank, FX, BZ, FZ, CH, M.wall, M.parquet, [2.6, 3.6]);
-  // bank sign on back wall
-  add(box(3.4, 0.68, 0.08), M.darkWood, -0.75, 2.55, BZ + 0.12, bank);
-  plane(3.24, 0.56, M.bankSign, -0.75, 2.55, BZ + 0.17, bank);
-  // wall map (for desert-laugh beat)
-  add(box(1.32, 1.32, 0.05), M.darkWood, -3.55, 1.85, BZ + 0.12, bank);
-  plane(1.20, 1.20, M.map, -3.55, 1.85, BZ + 0.16, bank);
-
-  // massive round vault door at right back
-  const vaultG = new THREE.Group(); vaultG.position.set(2.55, 1.32, BZ + 0.18); bank.add(vaultG);
-  add(new THREE.TorusGeometry(1.02, 0.16, 10, 28), M.stone2, 0, 0, 0.02, vaultG);
-  add(new THREE.CylinderGeometry(0.96, 0.96, 0.06, 28), M.crack, 0, 0, -0.04, vaultG).rotation.x = Math.PI / 2;
-  const doorPivot = new THREE.Group(); doorPivot.position.set(-0.98, 0, 0.10); vaultG.add(doorPivot);
-  const door = new THREE.Group(); door.position.set(0.98, 0, 0); doorPivot.add(door);
-  add(new THREE.CylinderGeometry(0.92, 0.92, 0.14, 28), M.iron, 0, 0, 0, door).rotation.x = Math.PI / 2;
-  add(new THREE.TorusGeometry(0.88, 0.055, 8, 28), M.brass, 0, 0, 0.08, door);
-  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6;
-    add(new THREE.SphereGeometry(0.045, 8, 6), M.brass, Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0.09, door); }
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3;
-    const bar = add(new THREE.CylinderGeometry(0.028, 0.028, 0.78, 8), M.brass, Math.cos(a) * 0.41, Math.sin(a) * 0.41, 0.10, door);
-    bar.rotation.z = a - Math.PI / 2; }
-  add(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 18), M.brass, 0, 0, 0.13, door).rotation.x = Math.PI / 2;
-  add(new THREE.TorusGeometry(0.15, 0.02, 6, 18), M.silver, 0, 0, 0.18, door);
-  door.userData.isVaultDoor = true;
-
-  // central table
-  add(tbox(3.4, 0.09, 1.24, 1.2), M.walnut, 0, 0.86, -0.90, bank);
-  add(box(3.46, 0.04, 1.30), M.darkWood, 0, 0.91, -0.90, bank);
-  add(box(3.2, 0.14, 1.10), M.darkWood, 0, 0.74, -0.90, bank);
-  for (const x of [-1.55, 1.55]) for (const z of [-1.38, -0.42]) {
-    add(new THREE.CylinderGeometry(0.055, 0.045, 0.74, 10), M.darkWood, x, 0.37, z, bank);
-    add(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 10), M.brass, x, 0.03, z, bank);
+const streetLamp = (parent, x, z, h = 4.1) => {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  add(new THREE.CylinderGeometry(0.08, 0.13, 0.26, 10), M.ironDark, 0, 0.13, 0, g);
+  add(new THREE.CylinderGeometry(0.045, 0.065, h, 10), M.iron, 0, h / 2, 0, g);
+  add(new THREE.TorusGeometry(0.11, 0.02, 6, 14), M.brass, 0, h - 0.3, 0, g).rotation.x = Math.PI / 2;
+  add(new THREE.ConeGeometry(0.26, 0.30, 8), M.brass, 0, h + 0.06, 0, g);
+  add(new THREE.SphereGeometry(0.10, 10, 8), M.bulb, 0, h - 0.10, 0, g, { cast: false });
+};
+const tree = (parent, x, z, s = 1) => {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); parent.add(g);
+  add(new THREE.CylinderGeometry(0.12, 0.17, 2.4, 9), M.darkWood, 0, 1.2, 0, g);
+  const r = P.rng(x * 17 + z * 31);
+  for (let i = 0; i < 7; i++) {
+    const a = r() * 6.28, rad = 0.3 + r() * 0.6;
+    add(new THREE.SphereGeometry(0.55 + r() * 0.25, 10, 8), i % 3 ? M.leaf : M.sandStone,
+      Math.cos(a) * rad, 2.7 + r() * 0.9, Math.sin(a) * rad, g).scale.y = 0.72;
   }
-  for (const x of [-1.0, 0, 1.0]) {
-    add(box(0.86, 0.17, 0.04), M.walnut, x, 0.75, -0.25, bank);
-    add(box(0.22, 0.03, 0.05), M.brass, x, 0.75, -0.22, bank);
+};
+// Shared interior shell: parquet, wainscot, cornice, coffered ceiling, windows
+function room(parent, FX, BZ, FZ, CH, wallMat, floorMat, opts = {}) {
+  add(tbox(FX * 2, 0.12, FZ - BZ, 1.6), floorMat, 0, -0.06, 0, parent, { cast: false });
+  add(tbox(FX * 2, CH, 0.18, 2.2), wallMat, 0, CH / 2, BZ, parent);
+  add(tbox(0.18, CH, FZ - BZ, 2.2), wallMat, -FX, CH / 2, 0, parent);
+  add(tbox(0.18, CH, FZ - BZ, 2.2), wallMat, FX, CH / 2, 0, parent);
+  add(tbox(FX * 2, 0.16, FZ - BZ, 2), M.cream, 0, CH + 0.08, 0, parent, { cast: false });
+  // wainscot + dado rail + crown molding
+  const wain = opts.wainscot || 0.95;
+  for (const z of [BZ + 0.12, FZ - 0.12]) {
+    add(box(FX * 2, wain, 0.06), opts.wainMat || M.damask, 0, wain / 2, z, parent, { cast: false });
+    add(box(FX * 2, 0.08, 0.10), M.gilt, 0, wain + 0.04, z, parent);
+    add(box(FX * 2, 0.12, 0.14), M.giltBright, 0, CH - 0.10, z, parent);
   }
-  // velvet cloth runner
-  add(tbox(1.55, 0.012, 0.78, 0.8), M.velvet, 0, 0.935, -0.94, bank, { cast: false });
-  deskLamp(bank, -1.38, 0.93, -1.16);
-  // ledger, inkwell, pen, mug
-  add(tbox(0.36, 0.05, 0.46, 0.4), M.red, 1.20, 0.95, -1.06, bank);
-  add(tbox(0.38, 0.02, 0.48, 0.4), M.cream, 1.20, 0.985, -1.06, bank);
-  add(new THREE.CylinderGeometry(0.05, 0.045, 0.10, 12), M.iron, 0.95, 0.98, -0.45, bank);
-  add(new THREE.CylinderGeometry(0.006, 0.006, 0.23, 6), M.darkWood, 1.00, 1.08, -0.44, bank).rotation.z = 0.35;
-  add(new THREE.CylinderGeometry(0.055, 0.05, 0.11, 12), M.white, -1.05, 0.98, -0.42, bank);
-
-  // burlap sack on table: tied → rope unties & mouth flares open (black interior) → tips & pours rubies
-  const sack = new THREE.Group(); sack.position.set(-0.37, 0.941, -0.96); bank.add(sack);
-  const sackBody = add(new THREE.SphereGeometry(0.29, 18, 14), M.burlap, 0, 0.30, 0, sack);
-  sackBody.scale.set(1.0, 1.06, 0.88);
-  const neck = add(new THREE.CylinderGeometry(0.125, 0.165, 0.19, 16, 1, true), M.burlap, 0, 0.64, 0, sack);
-  // dark lining + black bottom of the open mouth
-  const lining = add(new THREE.CylinderGeometry(0.122, 0.095, 0.19, 16, 1, true), M.sackInside, 0, 0.64, 0, sack, { cast: false });
-  lining.userData.ndSkip = true;
-  const mouthDark = add(new THREE.CircleGeometry(0.122, 16), M.crack, 0, 0.585, 0, sack, { cast: false });
-  mouthDark.rotation.x = -Math.PI / 2; mouthDark.userData.ndSkip = true;
-  add(new THREE.TorusGeometry(0.13, 0.022, 8, 18), M.leather, 0, 0.555, 0, sack).rotation.x = Math.PI / 2;
-  const rope = add(new THREE.TorusGeometry(0.14, 0.018, 8, 18), M.sandStone, 0, 0.585, 0, sack);
-  rope.rotation.x = Math.PI / 2;
-  const knot = add(new THREE.SphereGeometry(0.038, 8, 8), M.sandStone, 0.14, 0.59, 0, sack);
-  // rough grey diamonds inside the mouth
-  const roughG = new THREE.Group(); sack.add(roughG);
-  const rr = P.rng(91);
-  for (let i = 0; i < 14; i++) {
-    const g = gemMesh(M.rough, 0.032 + rr() * 0.024, 0.045 + rr() * 0.04, roughG, true);
-    const a = rr() * 6.28, rad = rr() * 0.095;
-    g.position.set(Math.cos(a) * rad, 0.62 + rr() * 0.055, Math.sin(a) * rad);
-    g.rotation.set(rr() * 3, rr() * 3, rr() * 3);
+  for (const x of [-FX + 0.12, FX - 0.12]) {
+    add(box(0.06, wain, FZ - BZ), opts.wainMat || M.damask, x, wain / 2, 0, parent, { cast: false });
+    add(box(0.10, 0.08, FZ - BZ), M.gilt, x, wain + 0.04, 0, parent);
+    add(box(0.14, 0.12, FZ - BZ), M.giltBright, x, CH - 0.10, 0, parent);
   }
-  sack.userData = { neck, lining, mouthDark, knot, roughG };
-  // spilled gem pile clear of the sack base (revealed gem by gem)
-  const pile = new THREE.Group(); pile.position.set(0.42, 0.941, -0.96); bank.add(pile);
-  const gr = P.rng(101), gemMats = [M.ruby, M.ruby, M.ruby, M.diamond, M.ruby, M.sapphire, M.emerald, M.ruby];
-  const pileGems = [];
-  for (let i = 0; i < 44; i++) {
-    const r = 0.03 + Math.sqrt(gr()) * 0.32, a = gr() * 6.28;
-    const mat = gemMats[(gr() * gemMats.length) | 0], sz = 0.032 + gr() * 0.038;
-    const g = gemMesh(mat, sz, sz * 1.45, pile, false);
-    g.position.set(Math.cos(a) * r, 0.025 + gr() * 0.045, Math.sin(a) * r * 0.55);
-    g.rotation.set((gr() - .5) * 0.3, gr() * 6.28, (gr() - .5) * 0.3);
-    pileGems.push(g);
+  // gilded pilasters on back wall
+  for (const x of [-FX + 0.35, -FX * 0.55, FX * 0.55, FX - 0.35]) {
+    add(box(0.16, CH - wain - 0.1, 0.10), M.giltDark, x, (CH + wain) / 2, BZ + 0.14, parent);
+    add(box(0.24, 0.16, 0.16), M.giltBright, x, CH - 0.18, BZ + 0.15, parent);
   }
-  // animated rubies falling out of the tipped sack mouth onto the pile
-  const pour = new THREE.Group(); bank.add(pour);
-  const pourGems = [], pr = P.rng(207);
-  const mouthAt = (fl) => {
-    const t = smooth(clamp((fl - 1318) / 60)), a = t * 1.25;
-    return [-0.37 + t * 0.35 + Math.sin(a) * 0.68,
-            0.941 + t * 0.08 + Math.cos(a) * 0.68,
-            -0.96 + t * 0.05];
-  };
-  for (let i = 0; i < 30; i++) {
-    const t0 = 1320 + i * 2.2, dur = 24 + (i % 5) * 2;
-    const sz = 0.036 + pr() * 0.032;
-    const g = gemMesh(i % 5 === 0 ? M.diamond : M.ruby, sz, sz * 1.5, pour, false);
-    const a = pr() * 6.28, rad = Math.sqrt(pr()) * 0.30;
-    const dst = [0.42 + Math.cos(a) * rad, 0.970 + pr() * 0.045, -0.96 + Math.sin(a) * rad * 0.55];
-    const src = mouthAt(t0);
-    g.rotation.set(pr() * 6, pr() * 6, pr() * 6);
-    g.userData.anim = { t0, dur, src, dst, spin: (pr() - .5) * 0.4 };
-    pourGems.push(g);
+  // ceiling beams
+  for (let z = BZ + 1.4; z < FZ - 0.6; z += 2.2) add(box(FX * 2, 0.16, 0.18), M.darkWood, 0, CH - 0.04, z, parent);
+  // tall arched side windows (glass + mullions)
+  if (opts.windows !== false) for (const sx of [-1, 1]) for (const z of [-1.3, 1.8]) {
+    const wg = new THREE.Group(); wg.position.set(sx * (FX - 0.12), CH * 0.52, z); wg.rotation.y = -sx * Math.PI / 2; parent.add(wg);
+    add(box(1.36, 2.45, 0.10), M.gilt, 0, 0, 0, wg);
+    add(box(1.16, 2.25, 0.06), M.windowDark, 0, 0, 0.04, wg);
+    add(box(0.06, 2.25, 0.08), M.giltBright, 0, 0, 0.07, wg);
+    add(box(1.16, 0.06, 0.08), M.giltBright, 0, 0.2, 0.07, wg);
+    plane(1.16, 2.25, M.glass, 0, 0, 0.09, wg, { ndSkip: true });
   }
-  // bank check + release document (each flush on its own surface, no overlapping props)
-  const check = paperOn(bank, M.check, 0.56, 0.26, 0.06, 0.948, -0.46);
-  paperOn(bank, M.genuine, 0.34, 0.44, -1.00, 0.933, -0.80);
-  // single cut diamond for final still-life
-  const finalGem = gemMesh(M.diamond, 0.105, 0.16, bank, false);
-  finalGem.position.set(0.15, 1.01, -1.18);
-
-  // bank furniture: shelves, chairs, teller counter, coat rack
-  const shelf = new THREE.Group(); shelf.position.set(4.25, 0, -1.6); shelf.rotation.y = -Math.PI / 2; bank.add(shelf);
-  add(box(1.7, 2.15, 0.36), M.darkWood, 0, 1.075, 0, shelf);
-  for (const y of [0.15, 0.65, 1.15, 1.65, 2.12]) add(box(1.65, 0.05, 0.40), M.walnut, 0, y, 0.02, shelf);
-  { const r = P.rng(81), cols = [M.red, M.green, M.wood, M.cream];
-    for (let i = 0; i < 20; i++) add(box(0.05 + r() * .04, 0.26 + r() * .10, 0.24), cols[i % 4], -0.72 + i * 0.072, 0.81 + (i % 4 === 0 ? 0.5 : 0), 0.02, shelf); }
-  add(box(1.5, 0.95, 0.55), M.walnut, -3.75, 0.475, -1.75, bank);
-  add(box(1.6, 0.08, 0.62), M.darkWood, -3.75, 0.97, -1.75, bank);
-  plant(bank, -3.9, 2.65, 0.95); plant(bank, 3.95, 2.75, 0.8);
-  // gold nugget / garden cabbage gag
-  const gag = add(new THREE.DodecahedronGeometry(0.13, 0), M.gold, 1.35, 1.06, -0.75, bank);
-  gag.userData.isGag = true;
-  bank.userData = { sack, rope, roughG, pile, pileGems, pour, pourGems, doorPivot, check, finalGem, gag };
+  // front wall with central tall doorway (dark interior) so no sky shows through
+  add(tbox(FX * 2, CH, 0.18, 2), wallMat, 0, CH / 2, FZ, parent);
+  add(box(2.0, 2.9, 0.06), M.darkWood, 0, 1.45, FZ - 0.12, parent);
+  add(box(1.82, 2.72, 0.04), M.void, 0, 1.45, FZ - 0.09, parent, { cast: false });
+  add(box(2.24, 0.16, 0.22), M.gilt, 0, 2.98, FZ - 0.13, parent);
 }
 
-// ---------- SET: JEWELLER (also NY valuation / London cost) ----------
-const jeweler = new THREE.Group(); scene.add(jeweler);
+// ---------- SET: SALON CARRÉ (exact 1911 hanging) ----------
+const salon = new THREE.Group(); scene.add(salon);
+const monaPanel = new THREE.Group(); salon.add(monaPanel);
+const emptyFrame = new THREE.Group(); salon.add(emptyFrame);
+const smockWrap = new THREE.Group(); salon.add(smockWrap);
 {
-  const FX = 4.2, BZ = -3.2, FZ = 3.2, CH = 3.2;
-  room(jeweler, FX, BZ, FZ, CH, M.greenWall, M.parquet, [2.5, 3.4]);
-  add(box(3.2, 0.60, 0.10), M.darkWood, -0.2, 2.55, BZ + 0.12, jeweler);
-  plane(3.04, 0.48, M.jewelSign, -0.2, 2.55, BZ + 0.18, jeweler);
-  // glass display cases on back wall
-  for (const x of [-2.7, 2.7]) {
-    add(box(1.5, 1.9, 0.42), M.darkWood, x, 1.05, BZ + 0.30, jeweler);
-    for (const y of [0.55, 1.05, 1.55]) {
-      add(box(1.42, 0.04, 0.46), M.cream, x, y, BZ + 0.34, jeweler);
-      const r = P.rng(x * 10 + y * 100);
-      for (let i = 0; i < 4; i++) {
-        const gm = gemMesh([M.diamond, M.ruby, M.sapphire, M.emerald][(i + (y | 0)) % 4], 0.045, 0.07, jeweler);
-        gm.position.set(x - 0.48 + i * 0.32, y + 0.06, BZ + 0.34);
-      }
-    }
+  const FX = 5.6, BZ = -4.2, FZ = 4.2, CH = 5.4;
+  room(salon, FX, BZ, FZ, CH, M.louvreWall, M.parquet, { wainscot: 0.95, wainMat: M.damask });
+  // 1911 Salon Carré back wall (from the 1911 vacant-wall photograph):
+  // Mona Lisa at centre, below Veronese's Feast at the House of Simon,
+  // flanked by Correggio's Mystic Marriage of St Catherine (left) and Titian's Allegory (right).
+  // the movable real Mona Lisa panel (1.30 x 1.94 m, hung on four iron pegs)
+  const mw = 1.30, mh = 1.94, fw = 0.09, fd = 0.11;
+  add(box(mw + fw * 2, mh + fw * 2, fd), M.gilt, 0, 0, 0, monaPanel);
+  add(box(mw + fw * 0.45, mh + fw * 0.45, 0.016), M.giltDark, 0, 0, fd / 2 + 0.010, monaPanel, { cast: false });
+  add(new THREE.PlaneGeometry(mw, mh), M.monaPainting, 0, 0, fd / 2 + 0.020, monaPanel, { cast: false });
+  plane(mw, mh, M.glass, 0, 0, fd / 2 + 0.026, monaPanel, { ndSkip: true });
+  monaPanel.position.set(0, 2.10, BZ + 0.16);
+  // empty gilded frame (shown when "пустая рама висела в зале", 1914 return beat)
+  add(box(mw + fw * 2, mh + fw * 2, fd), M.gilt, 0, 0, 0, emptyFrame);
+  add(box(mw, mh, 0.02), M.void, 0, 0, fd / 2 + 0.006, emptyFrame, { cast: false });
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) add(new THREE.CylinderGeometry(0.026, 0.026, 0.07, 10), M.ironDark,
+    sx * (mw / 2 + fw * 0.55), sy * (mh / 2 + fw * 0.55), 0.02, emptyFrame).rotation.x = Math.PI / 2;
+  emptyFrame.position.set(0, 2.10, BZ + 0.16);
+  // four iron pegs on the wall where the Mona Lisa hung
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.035, 0.035, 0.10, 10), M.ironDark,
+      sx * (mw / 2 + fw * 0.55), 2.10 + sy * (mh / 2 + fw * 0.55), BZ + 0.19, salon).rotation.x = Math.PI / 2;
   }
-  // workbench
-  add(tbox(3.0, 0.09, 1.10, 1.2), M.walnut, 0, 0.86, -0.90, jeweler);
-  add(box(3.06, 0.04, 1.16), M.darkWood, 0, 0.91, -0.90, jeweler);
-  for (const x of [-1.38, 1.38]) for (const z of [-1.36, -0.44]) add(new THREE.CylinderGeometry(0.05, 0.04, 0.74, 10), M.darkWood, x, 0.37, z, jeweler);
-  deskLamp(jeweler, -1.22, 0.93, -1.16);
-  // blue velvet boxes with ribbon
-  for (const [x, z, s] of [[-0.55, -0.85, 1], [-0.15, -1.08, 0.82], [0.68, -0.72, 0.9]]) {
-    const b = new THREE.Group(); b.position.set(x, 0.94, z); b.scale.setScalar(s); jeweler.add(b);
-    add(box(0.34, 0.08, 0.30), M.blueBox, 0, 0.04, 0, b);
-    add(box(0.35, 0.03, 0.31), M.white, 0, 0.085, 0, b);
-    add(box(0.05, 0.012, 0.31), M.white, 0, 0.102, 0, b);
-    add(box(0.35, 0.012, 0.05), M.white, 0, 0.102, 0, b);
+  framePainting(salon, 'veronese_simon', 0, 4.25, BZ + 0.16, 3.50, 1.63, 0, { label: true });
+  framePainting(salon, 'correggio', -1.52, 2.10, BZ + 0.16, 1.12, 1.15, 0, { label: true });
+  framePainting(salon, 'titian_allegory', 1.52, 2.10, BZ + 0.16, 1.12, 1.27, 0, { label: true });
+  // surrounding Leonardo & Raphael works in their Salon Carré sequence
+  framePainting(salon, 'belle_ferronniere', -3.35, 2.10, BZ + 0.16, 0.95, 1.38, 0, { label: true });
+  framePainting(salon, 'castiglione', 3.35, 2.10, BZ + 0.16, 1.05, 1.31, 0, { label: true });
+  // side walls: Virgin of the Rocks, Saint Anne, and Veronese's giant Wedding at Cana
+  framePainting(salon, 'virgin_rocks', -FX + 0.16, 2.45, -1.55, 1.15, 1.82, Math.PI / 2, { label: true });
+  framePainting(salon, 'saint_anne', FX - 0.16, 2.45, -1.70, 1.10, 1.46, -Math.PI / 2, { label: true });
+  framePainting(salon, 'wedding_cana', FX - 0.16, 2.75, 1.50, 3.20, 2.18, -Math.PI / 2, { label: true });
+  framePainting(salon, 'oldMasterA', -FX + 0.16, 2.35, 1.60, 1.12, 1.48, Math.PI / 2, { label: true, mat: M.oldMasterA });
+  // chandeliers & velvet rope stanchions
+  chandelier(salon, 0, 4.85, 0.2, 1.05);
+  chandelier(salon, 0, 4.85, -2.4, 0.8);
+  for (const x of [-2.6, -0.9, 0.9, 2.6]) {
+    add(new THREE.CylinderGeometry(0.035, 0.05, 0.92, 10), M.brass, x, 0.46, -2.55, salon);
+    add(new THREE.SphereGeometry(0.075, 10, 8), M.gold, x, 0.96, -2.55, salon);
   }
-  // velvet tray + hero diamond
-  add(tbox(0.60, 0.03, 0.44, 0.5), M.velvetRed, 0.18, 0.95, -0.82, jeweler);
-  const heroGem = gemMesh(M.diamond, 0.12, 0.18, jeweler);
-  heroGem.position.set(0.18, 1.06, -0.82);
-  // brass balance scale with animated beam
-  const sc = new THREE.Group(); sc.position.set(1.25, 0.94, -1.05); jeweler.add(sc);
-  add(new THREE.CylinderGeometry(0.10, 0.13, 0.04, 14), M.brass, 0, 0.02, 0, sc);
-  add(new THREE.CylinderGeometry(0.018, 0.018, 0.46, 8), M.brass, 0, 0.25, 0, sc);
-  const beam = new THREE.Group(); beam.position.set(0, 0.48, 0); sc.add(beam);
-  add(box(0.52, 0.02, 0.02), M.brass, 0, 0, 0, beam);
-  for (const s of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 6), M.brass, s * 0.24, -0.12, 0, beam);
-    add(new THREE.CylinderGeometry(0.10, 0.07, 0.025, 14), M.brass, s * 0.24, -0.24, 0, beam);
-  }
-  sc.userData.beam = beam;
-  // loupe, authenticity certificate, price plaques (all flush with the workbench top 0.93)
-  const loupe = new THREE.Group(); loupe.position.set(-0.88, 0.95, -0.62); jeweler.add(loupe);
-  add(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.brass, 0, 0, 0, loupe).rotation.x = Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.01,0.008,0.16,8), M.walnut, 0.09, -0.08, 0, loupe).rotation.z = -0.6;
-  add(new THREE.CylinderGeometry(0.052,0.052,0.01,14), M.glass, 0,0,0,loupe).rotation.x = Math.PI/2;
-  const note = paperOn(jeweler, M.genuine, 0.42, 0.55, -0.95, 0.945, -0.98);
-  const pNY = paperOn(jeweler, M.priceNY, 0.66, 0.28, 0.18, 0.945, -1.32);
-  const pLDN = paperOn(jeweler, M.priceLDN, 0.58, 0.24, -0.58, 0.945, -0.55);
-  // cheap paper bag for London purchase
-  const bag = add(tbox(0.22, 0.30, 0.16, 0.3), M.burlap, -1.02, 1.08, -0.58, jeweler);
-  plant(jeweler, -3.4, 2.25, 0.8);
-  jeweler.userData = { heroGem, note, pNY, pLDN, bag, loupe, scale: sc };
-}
-
-// ---------- SET: HALL (investors) ----------
-const hall = new THREE.Group(); scene.add(hall);
-{
-  const FX = 5.6, BZ = -4.2, FZ = 4.2, CH = 3.8;
-  room(hall, FX, BZ, FZ, CH, M.wall, M.hallFloor, [3.4, 4.4]);
-  // grand clock on back wall
-  const clk = new THREE.Group(); clk.position.set(0, 2.45, BZ + 0.16); hall.add(clk);
-  add(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 28), M.brass, 0, 0, 0, clk).rotation.x = Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.42, 0.42, 0.065, 28), M.white, 0, 0, 0.01, clk).rotation.x = Math.PI / 2;
-  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6;
-    add(box(0.025, 0.065, 0.01), M.darkWood, Math.sin(a) * 0.34, Math.cos(a) * 0.34, 0.05, clk).rotation.z = -a; }
-  const handH = add(box(0.025, 0.20, 0.01), M.darkWood, 0, 0.08, 0.06, clk);
-  const handM = add(box(0.018, 0.30, 0.01), M.darkWood, 0, 0.13, 0.065, clk);
-  clk.userData = { handH, handM };
-  // big conference table
-  add(tbox(4.6, 0.10, 1.60, 1.3), M.walnut, 0, 0.86, -0.80, hall);
-  add(box(4.68, 0.04, 1.68), M.darkWood, 0, 0.92, -0.80, hall);
-  for (const x of [-2.05, 2.05]) for (const z of [-1.42, -0.18]) add(new THREE.CylinderGeometry(0.07, 0.055, 0.74, 10), M.darkWood, x, 0.37, z, hall);
-  // gold coin stacks & banknotes on table
-  const stacks = [];
-  const sr = P.rng(131);
-  for (let i = 0; i < 10; i++) {
-    const x = -1.9 + sr() * 3.8, z = -1.35 + sr() * 1.1;
-    const st = new THREE.Group(); st.position.set(x, 0.94, z); hall.add(st);
-    for (let k = 0; k < 4 + (i % 4); k++) add(new THREE.CylinderGeometry(0.055, 0.055, 0.022, 12), k % 3 ? M.gold : M.silver, 0, k * 0.023, 0, st);
-    stacks.push(st);
-  }
-  for (const [x, z] of [[-1.2, -0.55], [0.65, -0.60], [1.65, -0.95]]) {
-    add(tbox(0.42, 0.06, 0.24, 0.25), M.money, x, 0.97, z, hall);
-  }
-  // charter / company document + check
-  const charter = paperOn(hall, M.charter, 0.84, 0.60, 0.0, 0.945, -0.78);
-  const check = paperOn(hall, M.check, 0.66, 0.32, 0.0, 0.944, -0.35);
-  // chairs around table
-  for (const x of [-2.2, -0.8, 0.8, 2.2]) {
-    const ch = new THREE.Group(); ch.position.set(x, 0, -1.95); hall.add(ch);
-    add(box(0.52, 0.06, 0.50), M.walnut, 0, 0.46, 0, ch);
-    add(box(0.52, 0.55, 0.06), M.walnut, 0, 0.78, -0.23, ch);
-    for (const dx of [-0.22, 0.22]) for (const dz of [-0.20, 0.20]) add(box(0.05, 0.46, 0.05), M.darkWood, dx, 0.23, dz, ch);
-  }
-  hall.userData = { clk, charter, check, stacks };
-}
-
-// ---------- SET: STREET (San Francisco 1871) ----------
-const street = new THREE.Group(); scene.add(street);
-{
-  // One continuous boardwalk slab (no coplanar overlapping sidewalk planes)
-  add(tbox(34, 0.10, 6.6, 1.6), M.sidewalk, 0, -0.05, 0.0, street, { cast: false });
-  add(box(34, 0.14, 0.16), M.cream, 0, 0.01, 3.34, street);
-  add(tbox(34, 0.06, 14, 2), M.asphalt, 0, -0.08, 10.34, street, { cast: false });
-  for (let x = -14; x <= 14; x += 3.2) add(box(1.5, 0.015, 0.10), M.white, x, -0.04, 10.34, street, { cast: false });
-  // solid street backing well behind the facades (no sky holes, no intersecting walls)
-  add(tbox(34, 9.5, 0.5, 2.0), M.brick2, 0, 4.75, -3.55, street, { cast: false });
-
-  // bank facade at z = -1.8 (actors stay z >= 0.0)
-  add(tbox(7.2, 4.6, 1.1, 1.8), M.stone, 0, 2.30, -1.95, street);
-  add(box(7.6, 0.30, 1.2), M.trim, 0, 4.60, -1.95, street);
-  // proper triangular pediment (no floating cone artifact)
-  const pedShape = new THREE.Shape();
-  pedShape.moveTo(-3.8, 0); pedShape.lineTo(3.8, 0); pedShape.lineTo(0, 1.35); pedShape.closePath();
-  const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 0.55, bevelEnabled: false });
-  const ped = add(pedGeo, M.stone2, 0, 4.75, -2.22, street);
-  add(box(4.8, 0.85, 0.18), M.darkWood, 0, 4.10, -1.30, street);
-  plane(4.6, 0.72, M.bankSign, 0, 4.10, -1.20, street);
-  // steps
-  add(box(3.2, 0.18, 0.9), M.stone2, 0, 0.09, -1.05, street);
-  add(box(2.8, 0.18, 0.55), M.stone2, 0, 0.27, -0.95, street);
-  for (const x of [-2.85, -1.20, 1.20, 2.85]) {
-    add(new THREE.CylinderGeometry(0.20, 0.22, 3.3, 14), M.cream, x, 1.92, -1.25, street);
-    add(box(0.54, 0.16, 0.54), M.trim, x, 3.62, -1.25, street);
-    add(box(0.54, 0.16, 0.54), M.trim, x, 0.45, -1.25, street);
-  }
-  for (const x of [-2.02, 2.02]) {
-    add(box(0.92, 1.75, 0.10), M.windowDark, x, 1.85, -1.32, street);
-    add(box(0.08, 1.85, 0.16), M.darkWood, x, 1.85, -1.27, street);
-    add(box(0.98, 0.08, 0.16), M.darkWood, x, 1.85, -1.27, street);
-  }
-  add(box(1.35, 2.35, 0.12), M.darkWood, 0, 1.18, -1.30, street);
-  add(new THREE.SphereGeometry(0.055, 8, 6), M.brass, 0.45, 1.20, -1.20, street);
-
-  // neighbouring wooden shops: plinth below body, roof above body, window and door side by side
-  const shop = (x, w, h, signMat) => {
-    add(box(w + 0.16, 0.20, 2.92), M.trim, x, 0.10, -0.9, street);
-    add(tbox(w, h - 0.20, 2.8, 1.8), x < 0 ? M.brick : M.cream, x, 0.20 + (h - 0.20) / 2, -0.9, street);
-    const rf = add(new THREE.ConeGeometry(w * 0.82, 1.1, 4), M.roof, x, h + 0.57, -0.9, street);
-    rf.rotation.y = Math.PI / 4; rf.scale.set(1.2, 1, 0.9);
-    add(box(w * 0.86, 0.68, 0.10), M.darkWood, x, 2.55, 0.55, street);
-    plane(w * 0.80, 0.56, signMat, x, 2.55, 0.61, street);
-    add(box(w * 0.44, 1.10, 0.10), M.windowDark, x - w * 0.22, 1.45, 0.55, street);
-    add(box(0.80, 1.95, 0.10), M.darkWood, x + w * 0.26, 1.18, 0.55, street);
-  };
-  shop(-6.4, 4.6, 3.8, M.jewelSign);
-  shop(6.4, 4.6, 4.0, texM(P.woodSign('ТОРГОВЫЙ ДОМ', '#3a2a1e', '#efe0b8'), 1, 1, '#ffffff', true));
-  // street lamps, telegraph poles, wires, hitching rail
-  for (const x of [-4.2, 4.2]) {
-    add(new THREE.CylinderGeometry(0.055, 0.075, 4.1, 10), M.iron, x, 2.05, 3.35, street);
-    add(new THREE.ConeGeometry(0.28, 0.28, 10), M.brass, x, 4.15, 3.35, street);
-    add(new THREE.SphereGeometry(0.11, 10, 8), M.bulb, x, 3.98, 3.35, street, { cast: false });
-  }
-  for (const x of [-9, 9]) {
-    add(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8), M.darkWood, x, 3.1, 4.2, street);
-    add(box(1.2, 0.12, 0.12), M.darkWood, x, 5.8, 4.2, street);
-  }
-  for (const y of [5.6, 5.85]) {
-    const c = add(new THREE.CylinderGeometry(0.012, 0.012, 18, 6), M.crack, 0, y, 4.2, street, { cast: false });
+  for (const [x0, x1] of [[-2.6, -0.9], [-0.9, 0.9], [0.9, 2.6]]) {
+    const c = add(new THREE.CylinderGeometry(0.012, 0.012, x1 - x0, 6), M.velvetRed, (x0 + x1) / 2, 0.72, -2.55, salon, { cast: false });
     c.rotation.z = Math.PI / 2;
   }
-  add(box(2.0, 0.10, 0.10), M.darkWood, -3.6, 0.85, 3.2, street);
-  for (const x of [-4.5, -2.7]) add(box(0.10, 0.85, 0.10), M.darkWood, x, 0.42, 3.2, street);
-  // wallet on boardwalk (analogy beat) + growing money stacks
-  const wallet = add(tbox(0.28, 0.045, 0.19, 0.2), M.leather, 0.15, 0.03, 1.95, street);
-  add(box(0.06, 0.012, 0.06), M.brass, 0.15, 0.055, 1.95, street);
-  const bidStacks = [];
-  const br = P.rng(151);
-  for (let i = 0; i < 12; i++) {
-    const x = -2.8 + br() * 5.6, z = 1.05 + br() * 1.5;
-    const st = new THREE.Group(); st.position.set(x, 0.02, z); street.add(st);
-    for (let k = 0; k < 4; k++) add(tbox(0.26, 0.045, 0.16, 0.2), M.money, (br() - .5) * 0.06, k * 0.046, 0, st);
-    bidStacks.push(st);
+  // central museum bench (prop box: x ±1.45, z 1.55..2.05)
+  add(box(2.8, 0.10, 0.44), M.velvetRed, 0, 0.50, 1.80, salon);
+  add(box(2.9, 0.08, 0.50), M.walnut, 0, 0.42, 1.80, salon);
+  for (const x of [-1.25, 1.25]) for (const z of [1.62, 1.98]) add(new THREE.CylinderGeometry(0.05, 0.045, 0.40, 10), M.giltDark, x, 0.20, z, salon);
+  // glass vitrines with antique statuettes (prop boxes x ±4.35..4.95, z -1.9..-0.6)
+  for (const sx of [-1, 1]) {
+    const vx = sx * 4.65, vz = -1.25;
+    add(box(0.56, 0.95, 1.25), M.darkWood, vx, 0.475, vz, salon);
+    add(box(0.52, 0.10, 1.20), M.velvet, vx, 0.98, vz, salon);
+    add(new THREE.CylinderGeometry(0.09, 0.12, 0.36, 10), M.stone2, vx, 1.21, vz, salon);
+    add(new THREE.SphereGeometry(0.10, 10, 8), M.stone2, vx, 1.46, vz, salon);
+    add(box(0.54, 0.54, 1.22), M.glass, vx, 1.30, vz, salon, { cast: false }).userData.ndSkip = true;
+    add(box(0.58, 0.04, 1.26), M.gilt, vx, 1.59, vz, salon);
   }
-  // distant hills & clouds
-  for (let i = 0; i < 8; i++) {
-    const a = i * 0.78, d = 95 + (i % 3) * 25;
-    const hl = add(new THREE.SphereGeometry(22, 16, 8), toon({ color: i % 2 ? '#86a878' : '#9bb58e' }), Math.cos(a) * d, -10, Math.sin(a) * d, street, { cast: false });
-    hl.scale.y = 0.45; hl.userData.ndSkip = true;
-  }
-  const cloudM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.82, fog: false, depthWrite: false });
-  for (const [x, y, z, s] of [[-25, 18, 60, 9], [10, 22, 75, 12], [35, 16, 55, 8], [-5, 25, 85, 14]]) {
-    const cl = add(new THREE.SphereGeometry(1, 10, 8), cloudM, x, y, z, street, { cast: false });
-    cl.scale.set(s, s * 0.32, s * 0.5); cl.userData.ndSkip = true;
-  }
-  street.userData = { wallet, bidStacks };
+  // smock bundle cloth used in take_down (black lining + white smock folds)
+  add(box(0.98, 1.36, 0.14), M.void, 0, 0, -0.02, smockWrap, { cast: false });
+  add(box(1.10, 1.48, 0.06), M.linen, 0, 0, 0.04, smockWrap);
+  add(box(0.96, 0.06, 0.09), M.burlap, 0, 0, 0.09, smockWrap);
+  smockWrap.visible = false;
 }
 
-// ---------- SET: DESERT (claim site, geologist, Kentucky) ----------
-const desert = new THREE.Group(); scene.add(desert);
+// ---------- SET: COURTYARD (Louvre closed entrance, 21 Aug 1911) ----------
+const courtyard = new THREE.Group(); scene.add(courtyard);
 {
-  add(tbox(40, 0.10, 40, 2.0), M.desert, 0, -0.05, 0, desert, { cast: false });
-  // rocky claim slab with knife-cut cracks and surface diamonds
-  const slab = add(new THREE.DodecahedronGeometry(0.85, 0), M.rock, 0, 0.22, -0.75, desert);
-  slab.scale.set(1.35, 0.52, 0.95);
-  // three straight knife-cut cracks on the slab top
-  const cracks = new THREE.Group(); desert.add(cracks);
-  for (const [x, z, rot, len] of [[-0.28, -0.65, 0.15, 0.52], [0.10, -0.85, -0.25, 0.58], [0.36, -0.55, 0.35, 0.40]]) {
-    add(box(0.028, 0.02, len), M.crack, x, 0.50, z, cracks).rotation.y = rot;
-    const g = gemMesh(M.diamond, 0.055, 0.08, cracks);
-    g.position.set(x + 0.03, 0.53, z);
+  add(tbox(26, 0.12, 14, 2.2), M.cobble, 0, -0.06, 2.0, courtyard, { cast: false });
+  // Louvre facade with classical orders & pediment
+  add(tbox(14, 7.6, 1.1, 2.0), M.stone, 0, 3.80, -3.55, courtyard);
+  add(box(14.6, 0.34, 1.3), M.trim, 0, 7.70, -3.55, courtyard);
+  for (const x of [-6.0, -4.0, -2.1, 2.1, 4.0, 6.0]) {
+    add(box(0.55, 6.2, 0.45), M.stone2, x, 3.40, -2.92, courtyard);
+    add(box(0.75, 0.26, 0.60), M.trim, x, 6.55, -2.92, courtyard);
+    add(box(0.75, 0.30, 0.60), M.trim, x, 0.28, -2.92, courtyard);
   }
-  // knife beside the cracks
-  const knife = new THREE.Group(); knife.position.set(0.62, 0.51, -0.45); knife.rotation.y = -0.45; desert.add(knife);
-  add(box(0.045, 0.014, 0.30), M.silver, 0, 0, 0, knife);
-  add(box(0.05, 0.028, 0.14), M.darkWood, 0, 0, 0.20, knife);
-  // single brilliant cut diamond for cut_gem beat
-  const cutGem = gemMesh(M.diamond, 0.13, 0.20, desert);
-  cutGem.position.set(0.08, 0.57, -0.68);
-  // empty "mine" hole + wooden sign (hook)
-  add(new THREE.TorusGeometry(0.38, 0.07, 6, 18), M.sandStone, 0.62, 0.015, -1.35, desert).rotation.x = Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.36, 0.30, 0.02, 18), M.crack, 0.62, 0.01, -1.35, desert, { cast: false });
-  add(new THREE.CylinderGeometry(0.07, 0.08, 1.45, 8), M.darkWood, -1.85, 0.72, -1.75, desert);
-  add(box(2.05, 0.52, 0.08), M.wood, -1.85, 1.55, -1.75, desert);
-  plane(1.94, 0.44, M.claimSign, -1.85, 1.55, -1.70, desert);
-  // scattered rocks & dry bushes
-  const dr = P.rng(171);
-  for (let i = 0; i < 24; i++) {
-    const x = (dr() - .5) * 16, z = (dr() - .5) * 14 - 2;
-    if (Math.abs(x) < 1.4 && z > -2 && z < 0.5) continue;
-    const s = 0.12 + dr() * 0.35;
-    const rk = add(new THREE.DodecahedronGeometry(s, 0), dr() > .5 ? M.rock : M.sandStone, x, s * 0.35, z, desert);
-    rk.scale.y = 0.55;
+  // central arched portal with black interior
+  add(box(3.20, 3.70, 0.22), M.giltDark, 0, 1.85, -2.94, courtyard);
+  add(box(2.85, 3.40, 0.20), M.void, 0, 1.70, -2.86, courtyard, { cast: false });
+  add(new THREE.CylinderGeometry(1.42, 1.42, 0.22, 20, 1, false, 0, Math.PI), M.stone2, 0, 3.40, -2.90, courtyard).rotation.z = Math.PI / 2;
+  add(box(4.20, 0.85, 0.16), M.stone2, 0, 5.55, -2.90, courtyard);
+  plane(3.90, 0.70, M.louvreSign, 0, 5.55, -2.80, courtyard);
+  for (const x of [-2.4, 2.4]) add(box(1.15, 1.90, 0.14), M.windowDark, x, 4.10, -2.92, courtyard);
+  for (const x of [-5.0, 5.0]) add(box(1.15, 1.90, 0.14), M.windowDark, x, 4.10, -2.92, courtyard);
+  // closed iron gates (prop box x ±4.5, z -2.20..-1.45)
+  for (const sx of [-1, 1]) {
+    const gx = sx * 2.25;
+    add(box(4.30, 0.14, 0.14), M.ironDark, gx, 2.20, -1.85, courtyard);
+    add(box(4.30, 0.14, 0.14), M.ironDark, gx, 0.22, -1.85, courtyard);
+    for (let x = gx - 2.0; x <= gx + 2.0; x += 0.36) add(new THREE.CylinderGeometry(0.026, 0.026, 2.0, 6), M.ironDark, x, 1.20, -1.85, courtyard);
+    add(box(0.22, 2.30, 0.22), M.stone2, sx * 4.50, 1.15, -1.85, courtyard);
   }
+  add(new THREE.TorusGeometry(0.10, 0.025, 6, 14), M.brass, 0.12, 1.15, -1.76, courtyard);
+  // chalkboard "12 ВМЕСТО 116" at x=-3.3, z=-1.5
+  add(box(0.90, 1.15, 0.10), M.darkWood, -3.30, 0.92, -1.52, courtyard);
+  plane(0.80, 1.02, M.chalk12, -3.30, 0.92, -1.45, courtyard);
+  for (const sx of [-1, 1]) add(box(0.08, 0.90, 0.08), M.darkWood, -3.30 + sx * 0.38, 0.45, -1.52, courtyard);
+  // lamps, trees, queue rails
+  streetLamp(courtyard, -4.5, 0.60, 4.2);
+  streetLamp(courtyard, 4.5, 0.60, 4.2);
+  tree(courtyard, -6.4, 1.2, 1.05);
+  tree(courtyard, 6.4, 1.2, 0.95);
+  for (const x of [-2.2, 0, 2.2]) {
+    add(new THREE.CylinderGeometry(0.035, 0.045, 0.86, 8), M.brass, x, 0.43, 2.75, courtyard);
+    const bar = add(new THREE.CylinderGeometry(0.012, 0.012, 2.0, 6), M.velvetRed, x + 1.1, 0.68, 2.75, courtyard, { cast: false });
+    bar.rotation.z = Math.PI / 2;
+  }
+}
+
+// ---------- SET: GUARDROOM (guards laugh) ----------
+const guardroom = new THREE.Group(); scene.add(guardroom);
+{
+  const FX = 4.2, BZ = -3.0, FZ = 3.0, CH = 3.4;
+  room(guardroom, FX, BZ, FZ, CH, M.louvreWall, M.parquet, { wainscot: 0.90, wainMat: M.damaskBlue, windows: false });
+  // staff table with ledger, kettle & lamp
+  add(tbox(2.8, 0.09, 0.90, 1.2), M.walnut, 0, 0.86, -1.02, guardroom);
+  for (const x of [-1.25, 1.25]) for (const z of [-1.36, -0.68]) add(new THREE.CylinderGeometry(0.05, 0.045, 0.82, 10), M.darkWood, x, 0.41, z, guardroom);
+  deskLamp(guardroom, -1.10, 0.91, -1.25);
+  paperOn(guardroom, M.paperNote, 0.40, 0.52, 0.25, 0.915, -1.02);
+  add(new THREE.CylinderGeometry(0.13, 0.15, 0.22, 12), M.iron, 1.05, 1.02, -0.95, guardroom);
+  // stove & chimney
+  add(box(0.60, 1.25, 0.60), M.ironDark, 2.90, 0.625, -2.10, guardroom);
+  add(new THREE.CylinderGeometry(0.09, 0.09, 2.0, 10), M.iron, 2.90, 2.25, -2.10, guardroom);
+  // coat rack with guard uniforms & kepis
+  add(new THREE.CylinderGeometry(0.04, 0.05, 1.85, 10), M.darkWood, -3.15, 0.925, -2.0, guardroom);
+  for (const a of [0, 2.1, 4.2]) {
+    const hx = -3.15 + Math.cos(a) * 0.25, hz = -2.0 + Math.sin(a) * 0.25;
+    add(box(0.10, 0.09, 0.10), M.brass, hx, 1.75, hz, guardroom);
+    add(box(0.34, 0.72, 0.10), toon({ color: '#2c3f5c' }), hx, 1.32, hz, guardroom);
+  }
+  add(box(1.10, 0.72, 0.06), M.chalk12, -1.30, 2.15, BZ + 0.16, guardroom);
+  chandelier(guardroom, 0, 2.95, 0, 0.6);
+}
+
+// ---------- SET: STAIR (empty frame found on the steps) ----------
+const stair = new THREE.Group(); scene.add(stair);
+const foundFrame = new THREE.Group(); stair.add(foundFrame);
+{
+  const FX = 5.2, BZ = -4.2, FZ = 4.2, CH = 4.8;
+  room(stair, FX, BZ, FZ, CH, M.louvreWall, M.parquet, { wainscot: 1.10, wainMat: M.damask });
+  // grand marble staircase rising toward the back
+  for (let i = 0; i < 10; i++) {
+    const y = 0.10 + i * 0.15, z = -1.35 - i * 0.26;
+    add(box(7.4, 0.16, 0.34), M.stone2, 0, y, z, stair);
+    add(box(2.2, 0.012, 0.30), M.velvetRed, 0, y + 0.088, z, stair, { cast: false });
+  }
+  add(box(7.4, 0.16, 1.25), M.stone2, 0, 1.62, -3.95, stair);
+  // balustrades with carved balusters
+  for (const sx of [-1, 1]) {
+    const bx = sx * 3.80;
+    for (let i = 0; i < 10; i++) {
+      const z = -1.35 - i * 0.26, y = 0.10 + i * 0.15;
+      add(new THREE.CylinderGeometry(0.055, 0.065, 0.85, 10), M.stone2, bx, y + 0.48, z, stair);
+    }
+    const rail = add(box(0.28, 0.14, 3.30), M.stone2, bx, 1.45, -2.55, stair);
+    rail.rotation.x = 0.52;
+  }
+  // tall arched mirrors & wall sconces
+  for (const x of [-3.6, 3.6]) add(box(1.15, 2.40, 0.10), M.windowDark, x, 2.80, BZ + 0.16, stair);
+  chandelier(stair, 0, 4.05, -0.8, 1.15);
+  // abandoned empty gilded frame lying on the steps (black interior)
+  const fw = 0.11;
+  add(box(1.30 + fw * 2, 1.94 + fw * 2, 0.11), M.gilt, 0, 0, 0, foundFrame);
+  add(box(1.30, 1.94, 0.02), M.void, 0, 0, 0.06, foundFrame, { cast: false });
+  foundFrame.position.set(0, 1.20, -2.20);
+  foundFrame.rotation.set(-0.96, 0.12, 0.08);
+}
+
+// ---------- SET: STREET (Paris 1911, newspapers) ----------
+const street = new THREE.Group(); scene.add(street);
+const paperPiles = [];
+{
+  add(tbox(34, 0.10, 6.6, 1.6), M.cobble, 0, -0.05, 0.0, street, { cast: false });
+  add(box(34, 0.14, 0.16), M.trim, 0, 0.01, 3.34, street);
+  add(tbox(34, 0.06, 14, 2), M.asphalt, 0, -0.08, 10.34, street, { cast: false });
+  for (let x = -14; x <= 14; x += 3.2) add(box(1.5, 0.015, 0.10), M.white, x, -0.04, 10.34, street, { cast: false });
+  add(tbox(34, 9.5, 0.5, 2.0), M.brick2, 0, 4.75, -3.55, street, { cast: false });
+  // Haussmann facade behind
+  add(tbox(7.2, 5.4, 1.0, 1.8), M.stone, 0, 2.70, -2.70, street);
+  add(box(7.6, 0.30, 1.2), M.trim, 0, 5.45, -2.70, street);
+  for (const x of [-2.5, -1.2, 1.2, 2.5]) {
+    add(box(0.95, 1.55, 0.12), M.windowDark, x, 3.65, -2.16, street);
+    add(box(1.05, 0.10, 0.18), M.trim, x, 2.82, -2.14, street);
+  }
+  add(box(4.6, 0.70, 0.14), M.darkWood, 0, 4.80, -2.14, street);
+  plane(4.4, 0.58, M.capitalSign, 0, 4.80, -2.05, street);
+  // newsstand kiosk at x=-5.2, z=-1.85
+  const kiosk = new THREE.Group(); kiosk.position.set(-5.2, 0, -1.85); street.add(kiosk);
+  add(box(3.1, 0.20, 1.45), M.trim, 0, 0.10, 0, kiosk);
+  add(box(3.0, 2.55, 1.35), M.green, 0, 1.45, 0, kiosk);
+  add(box(3.2, 0.28, 1.55), M.darkWood, 0, 2.82, 0, kiosk);
+  add(box(3.1, 0.55, 0.10), M.darkWood, 0, 2.45, 0.72, kiosk);
+  plane(2.9, 0.45, M.woodSign, 0, 2.45, 0.79, kiosk);
+  plane(0.86, 1.12, M.newsFront, -0.95, 1.35, 0.72, kiosk);
+  plane(0.86, 1.12, M.newsExtra, 0.00, 1.35, 0.72, kiosk);
+  plane(0.86, 1.12, M.newsDaily, 0.95, 1.35, 0.72, kiosk);
+  add(box(3.05, 0.10, 0.85), M.walnut, 0, 1.02, 1.08, kiosk);
+  // shop at right
+  add(box(3.0, 0.20, 1.45), M.trim, 5.2, 0.10, -1.85, street);
+  add(box(2.9, 3.3, 1.35), M.brick, 5.2, 1.80, -1.85, street);
+  add(box(2.6, 0.55, 0.10), M.darkWood, 5.2, 2.55, -1.12, street);
+  plane(2.45, 0.45, M.woodSign, 5.2, 2.55, -1.05, street);
+  add(box(1.10, 1.40, 0.10), M.windowDark, 4.6, 1.35, -1.12, street);
+  add(box(0.80, 1.95, 0.10), M.darkWood, 5.8, 1.10, -1.12, street);
+  streetLamp(street, -4.15, 2.45, 4.2);
+  streetLamp(street, 4.15, 2.45, 4.2);
+  tree(street, -7.4, 2.8, 1.1);
+  tree(street, 7.4, 2.8, 1.0);
+  // growing stacks of newspapers flush on the kiosk ledge and on a street crate
+  add(box(1.10, 0.55, 0.80), M.darkWood, 2.60, 0.275, -1.65, street);
+  for (let i = 0; i < 18; i++) {
+    const onKiosk = i < 10;
+    const x = onKiosk ? -5.2 + ((i % 5) - 2) * 0.52 : 2.20 + (i % 3) * 0.42;
+    const y = onKiosk ? 1.08 + Math.floor(i / 5) * 0.05 : 0.56 + Math.floor((i - 10) / 3) * 0.05;
+    const z = onKiosk ? -0.78 : -1.60 + ((i - 10) % 3) * 0.10;
+    const st = add(box(0.44, 0.045, 0.32), i % 3 ? M.newsFront : M.newsExtra, x, y, z, street);
+    paperPiles.push(st);
+  }
+}
+
+// ---------- SET: PRESS (daily headlines) ----------
+const press = new THREE.Group(); scene.add(press);
+const pressWheel = new THREE.Group(); press.add(pressWheel);
+const pressStacks = [];
+{
+  const FX = 4.6, BZ = -3.2, FZ = 3.2, CH = 3.6;
+  room(press, FX, BZ, FZ, CH, M.brick, M.wood, { wainscot: 0.80, wainMat: M.damaskBlue, windows: false });
+  // rotary printing press (prop box x -3.6..-1.45, z -2.6..-1.1)
+  add(box(2.10, 1.65, 1.45), M.iron, -2.52, 0.825, -1.85, press);
+  add(box(2.20, 0.12, 1.55), M.brass, -2.52, 1.70, -1.85, press);
+  for (const x of [-3.20, -1.84]) for (const z of [-2.40, -1.30]) add(new THREE.CylinderGeometry(0.20, 0.20, 0.08, 16), M.gilt, x, 1.82, z, press).rotation.x = Math.PI / 2;
+  pressWheel.position.set(-1.42, 1.05, -1.85);
+  add(new THREE.TorusGeometry(0.52, 0.06, 8, 22), M.iron, 0, 0, 0, pressWheel);
+  for (let k = 0; k < 6; k++) { const sp = add(box(0.04, 1.0, 0.04), M.brass, 0, 0, 0, pressWheel); sp.rotation.z = k * Math.PI / 6; }
+  // paper conveyor flush out of the press
+  add(box(1.25, 0.06, 0.72), M.darkWood, -0.85, 0.82, -1.85, press);
+  // reporter desk (prop box x 0.9..2.6, z -1.8..-0.85)
+  add(tbox(1.65, 0.09, 0.90, 1.2), M.walnut, 1.75, 0.86, -1.32, press);
+  for (const x of [1.05, 2.45]) for (const z of [-1.65, -1.00]) add(new THREE.CylinderGeometry(0.045, 0.04, 0.82, 10), M.darkWood, x, 0.41, z, press);
+  deskLamp(press, 2.30, 0.91, -1.58);
+  paperOn(press, M.newsExtra, 0.46, 0.60, 1.55, 0.915, -1.25);
+  // growing paper stacks on the desk and floor crate
   for (let i = 0; i < 14; i++) {
-    const x = (dr() - .5) * 14, z = (dr() - .5) * 12 - 1;
-    if (Math.abs(x) < 2.0 && z > -2 && z < 2.5) continue;
-    add(new THREE.ConeGeometry(0.16 + dr() * 0.1, 0.35 + dr() * 0.2, 6), M.leaf, x, 0.18, z, desert);
+    const x = i < 7 ? 1.25 + (i % 2) * 0.55 : -0.55 + (i % 4) * 0.30;
+    const y = i < 7 ? 0.94 + Math.floor(i / 2) * 0.05 : 0.05 + Math.floor((i - 7) / 4) * 0.05;
+    const z = i < 7 ? -1.55 : -0.25;
+    const st = add(box(0.44, 0.045, 0.32), i % 2 ? M.newsFront : M.newsDaily, x, y, z, press);
+    pressStacks.push(st);
   }
-  // distant mesas
-  for (const [x, z, w, h] of [[-14, -18, 7, 5], [12, -22, 9, 6], [-4, -26, 11, 4.5], [22, -16, 6, 4]]) {
-    add(new THREE.CylinderGeometry(w * 0.55, w * 0.75, h, 7), M.sandStone, x, h / 2 - 0.5, z, desert, { cast: false });
+  // front-page proof sheets pinned on wall
+  for (const [x, m] of [[-0.9, M.newsFront], [0.2, M.newsExtra], [1.3, M.newsDaily]]) {
+    add(box(0.80, 1.04, 0.03), M.cream, x, 2.35, BZ + 0.16, press, { cast: false });
+    plane(0.74, 0.98, m, x, 2.35, BZ + 0.19, press);
   }
-  // stagecoach for Kentucky departure (detailed + animated wheels/body)
-  const wagon = new THREE.Group(); wagon.position.set(1.2, 0, 1.85); desert.add(wagon);
-  const coach = new THREE.Group(); wagon.add(coach);
-  // body
-  add(box(1.75, 0.72, 1.05), M.wood, 0, 0.98, 0, coach);
-  add(box(1.82, 0.08, 1.12), M.darkWood, 0, 1.36, 0, coach);
-  add(tbox(1.55, 0.60, 0.95, 1.0), M.wood, 0, 0.98, 0, coach);
-  // rounded roof
-  add(box(1.95, 0.06, 1.20), M.roof, 0, 1.58, 0, coach);
-  add(new THREE.CylinderGeometry(0.60, 0.60, 1.18, 12, 1, false, 0, Math.PI), M.roof, 0, 1.58, 0, coach).rotation.z = Math.PI/2;
-  // side panels / doors
-  for (const s of [-1,1]) {
-    add(box(1.25, 0.55, 0.04), M.walnut, 0, 1.02, s*0.53, coach);
-    add(box(0.55, 0.38, 0.05), M.windowDark, -0.05, 1.05, s*0.54, coach);
-    add(box(0.58, 0.04, 0.06), M.darkWood, -0.05, 1.24, s*0.54, coach);
-    add(box(0.58, 0.04, 0.06), M.darkWood, -0.05, 0.86, s*0.54, coach);
-    add(box(0.04, 0.40, 0.06), M.darkWood, -0.34, 1.05, s*0.54, coach);
-    add(box(0.04, 0.40, 0.06), M.darkWood, 0.24, 1.05, s*0.54, coach);
-    add(new THREE.SphereGeometry(0.03, 8, 6), M.brass, 0.52, 0.95, s*0.56, coach);
+}
+
+// ---------- SET: POLICE (interrogation of Apollinaire & Picasso) ----------
+const police = new THREE.Group(); scene.add(police);
+{
+  const FX = 4.6, BZ = -3.2, FZ = 3.2, CH = 3.5;
+  room(police, FX, BZ, FZ, CH, texM(P.plaster(28, 45), 2, 1), M.wood,
+    { wainscot: 1.05, wainMat: M.damaskBlue, windows: false });
+  // barred window with black night outside
+  add(box(1.50, 1.70, 0.12), M.ironDark, -2.85, 2.25, BZ + 0.16, police);
+  add(box(1.35, 1.55, 0.05), M.void, -2.85, 2.25, BZ + 0.23, police, { cast: false });
+  for (let x = -3.42; x <= -2.28; x += 0.28) add(new THREE.CylinderGeometry(0.022, 0.022, 1.55, 6), M.iron, x, 2.25, BZ + 0.27, police);
+  // interrogation desk (prop box x -1.55..1.55, z -1.55..-0.65)
+  add(tbox(3.0, 0.10, 0.85, 1.2), M.walnut, 0, 0.86, -1.10, police);
+  for (const x of [-1.38, 1.38]) add(box(0.12, 0.80, 0.72), M.darkWood, x, 0.40, -1.10, police);
+  deskLamp(police, -1.15, 0.91, -1.35);
+  paperOn(police, M.paperNote, 0.42, 0.54, -0.30, 0.915, -1.08);
+  paperOn(police, M.newsDaily, 0.40, 0.54, 0.55, 0.915, -1.10);
+  add(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 12), M.iron, 1.15, 0.96, -0.95, police);
+  // filing cabinet (prop box x -3.70..-3.05, z -2.50..-1.70)
+  add(box(0.62, 1.75, 0.78), M.iron, -3.38, 0.875, -2.10, police);
+  for (let i = 0; i < 4; i++) {
+    add(box(0.04, 0.08, 0.16), M.brass, -3.06, 0.35 + i * 0.40, -2.10, police);
+    add(box(0.54, 0.03, 0.02), M.ironDark, -3.38, 0.30 + i * 0.40, -1.69, police);
   }
-  // front / rear
-  add(box(0.04, 0.55, 0.92), M.darkWood, 0.86, 1.00, 0, coach);
-  add(box(0.04, 0.55, 0.92), M.darkWood, -0.86, 1.00, 0, coach);
-  add(box(0.60, 0.45, 0.04), M.windowDark, 0.0, 1.05, -0.53, coach);
-  // driver bench
-  add(box(0.55, 0.10, 0.95), M.walnut, 1.02, 0.86, 0, coach);
-  add(box(0.08, 0.45, 0.95), M.walnut, 1.25, 1.05, 0, coach);
-  // undercarriage
-  add(box(2.25, 0.10, 0.45), M.darkWood, 0.15, 0.56, 0, coach);
-  add(box(0.14, 0.18, 1.25), M.darkWood, -0.62, 0.46, 0, coach);
-  add(box(0.14, 0.18, 1.25), M.darkWood, 0.68, 0.46, 0, coach);
-  // tongue / hitch
-  for (const s of [-1,1]) add(box(1.2, 0.06, 0.06), M.darkWood, 1.65, 0.48, s*0.18, coach);
-  add(box(0.45, 0.05, 0.45), M.darkWood, 2.20, 0.48, 0, coach);
-  // luggage trunk
-  add(box(0.45, 0.38, 0.80), M.walnut, -1.12, 0.96, 0, coach);
-  add(box(0.48, 0.05, 0.84), M.darkWood, -1.12, 1.16, 0, coach);
-  // lanterns
-  for (const s of [-1,1]) {
-    add(new THREE.CylinderGeometry(0.05,0.06,0.16,8), M.brass, 0.98, 1.10, s*0.62, coach);
-    const lamp = add(new THREE.SphereGeometry(0.05,8,8), M.bulb, 0.98, 1.20, s*0.62, coach);
-    lamp.userData.ndSkip = true;
+  // wall clock & case board
+  add(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 22), M.brass, 1.60, 2.55, BZ + 0.16, police).rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.29, 0.29, 0.065, 22), M.white, 1.60, 2.55, BZ + 0.19, police).rotation.x = Math.PI / 2;
+  add(box(0.03, 0.22, 0.02), M.ironDark, 1.60, 2.64, BZ + 0.23, police);
+  add(box(0.20, 0.03, 0.02), M.ironDark, 1.70, 2.55, BZ + 0.23, police);
+  add(box(1.05, 0.80, 0.06), M.wood, 0.0, 2.15, BZ + 0.16, police);
+  plane(0.96, 0.70, M.paperNote, 0.0, 2.15, BZ + 0.20, police);
+  // two tucked chairs at the sides (no actor sits in them)
+  for (const x of [-2.65, 2.75]) {
+    add(box(0.48, 0.06, 0.48), M.walnut, x, 0.46, 0.35, police);
+    add(box(0.48, 0.52, 0.06), M.walnut, x, 0.76, 0.10, police);
+    for (const dx of [-0.20, 0.20]) for (const dz of [-0.18, 0.18]) add(box(0.05, 0.44, 0.05), M.darkWood, x + dx, 0.22, 0.35 + dz, police);
   }
-  const wheels = [];
-  for (const [x,z,r] of [[-0.72,-0.64,0.36],[-0.72,0.64,0.36],[0.78,-0.64,0.30],[0.78,0.64,0.30]]) {
-    const wg = new THREE.Group(); wg.position.set(x,r,z); wagon.add(wg);
-    const tire = add(new THREE.TorusGeometry(r, 0.055, 8, 20), M.iron, 0,0,0, wg); tire.rotation.y = Math.PI/2;
-    const rim = add(new THREE.CylinderGeometry(r-0.05, r-0.05, 0.07, 16), M.darkWood, 0,0,0, wg); rim.rotation.x = Math.PI/2;
-    const hub = add(new THREE.CylinderGeometry(0.07,0.07,0.12,10), M.brass, 0,0,0, wg); hub.rotation.x = Math.PI/2;
-    for (let k=0;k<6;k++){ const sp=add(box(0.04,(r-0.08)*2,0.04), M.darkWood, 0,0,0,wg); sp.rotation.z = k*Math.PI/6; }
-    wheels.push(wg);
+}
+
+// ---------- SET: VILLAGE (reproductions in every cottage) ----------
+const village = new THREE.Group(); scene.add(village);
+{
+  const FX = 4.4, BZ = -3.0, FZ = 3.0, CH = 3.3;
+  room(village, FX, BZ, FZ, CH, texM(P.plaster(28, 38), 2, 1), M.wood,
+    { wainscot: 0.70, wainMat: M.walnut, windows: false });
+  // heavy ceiling beams
+  for (let z = BZ + 1.0; z < FZ; z += 1.6) add(box(FX * 2, 0.22, 0.24), M.darkWood, 0, CH - 0.18, z, village);
+  // stone fireplace (prop box x -3.90..-2.95, z -2.65..-1.80)
+  add(box(1.10, 1.80, 0.85), M.stone, -3.42, 0.90, -2.22, village);
+  add(box(0.72, 1.05, 0.18), M.void, -3.42, 0.55, -1.77, village, { cast: false });
+  add(box(1.30, 0.20, 0.95), M.stone2, -3.42, 1.90, -2.22, village);
+  for (const x of [-3.65, -3.42, -3.19]) add(new THREE.CylinderGeometry(0.06, 0.06, 0.45, 8), M.darkWood, x, 0.28, -2.00, village).rotation.z = Math.PI / 2;
+  add(new THREE.ConeGeometry(0.22, 0.36, 8), M.fire, -3.42, 0.35, -1.95, village, { cast: false });
+  // table with reproduction prints (prop box x -1.60..1.60, z -1.75..-0.70)
+  add(tbox(3.1, 0.09, 1.0, 1.2), M.walnut, 0, 0.86, -1.22, village);
+  for (const x of [-1.40, 1.40]) for (const z of [-1.60, -0.84]) add(new THREE.CylinderGeometry(0.05, 0.045, 0.82, 10), M.darkWood, x, 0.41, z, village);
+  for (const [x, z] of [[-1.00, -1.10], [-0.20, -1.35], [0.60, -1.08], [1.20, -1.40]]) {
+    paperOn(village, M.repro, 0.48, 0.64, x, 0.915, z);
   }
-  // Two doodle passengers ride INSIDE the departing coach (no waving outside).
-  const passengers = [];
-  const passDraw = (who) => (g) => {
-    const C = { arnold: { hat: '#8b6743', hair: '#3b2a1e', skin: '#f5f1ea' },
-                slack:  { hat: '#3c3834', hair: '#4a3425', skin: '#f5f1ea' } }[who];
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 256, 256);
-    g.fillStyle = C.skin; g.strokeStyle = '#2a1d1a'; g.lineWidth = 9;
-    g.beginPath(); g.arc(128, 148, 66, 0, 7); g.fill(); g.stroke();
-    g.fillStyle = C.hat;
-    g.beginPath(); g.ellipse(128, 92, 92, 16, 0, 0, 7); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(76, 90); g.quadraticCurveTo(80, 20, 128, 24); g.quadraticCurveTo(176, 20, 180, 90);
-    g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#2a1d1a';
-    for (const x of [106, 150]) { g.beginPath(); g.ellipse(x, 148, 7, 10, 0, 0, 7); g.fill(); }
-    g.beginPath(); g.moveTo(112, 182); g.quadraticCurveTo(128, 192, 144, 182); g.stroke();
-  };
-  for (const [who, x] of [['arnold', -0.18], ['slack', 0.28]]) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    const g = cv.getContext('2d'); passDraw(who)(g);
-    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-    const pm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: true });
-    const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), pm);
-    ph.position.set(x, 1.05, 0.575); ph.userData.nd = cardNd(tx); ph.userData.ndSkip = false;
-    ph.castShadow = false; coach.add(ph); passengers.push(ph);
+  // framed reproduction on the wall & copper pot
+  add(box(0.92, 1.26, 0.08), M.gilt, 0, 2.10, BZ + 0.18, village);
+  plane(0.78, 1.10, M.repro, 0, 2.10, BZ + 0.23, village);
+  add(new THREE.CylinderGeometry(0.14, 0.11, 0.24, 12), M.brass, 1.65, 1.03, -1.40, village);
+  // cottage window with gingham curtains
+  add(box(1.25, 1.40, 0.10), M.giltDark, 2.20, 2.05, BZ + 0.16, village);
+  add(box(1.10, 1.25, 0.05), M.windowDark, 2.20, 2.05, BZ + 0.21, village);
+  add(box(0.06, 1.30, 0.08), M.cream, 2.20, 2.05, BZ + 0.24, village);
+}
+
+// ---------- SET: FLORENCE (false-bottom suitcase) ----------
+const florence = new THREE.Group(); scene.add(florence);
+const caseLid = new THREE.Group(); florence.add(caseLid);
+const falseBottom = new THREE.Group(); florence.add(falseBottom);
+const caseMona = new THREE.Group(); florence.add(caseMona);
+{
+  const FX = 4.8, BZ = -3.4, FZ = 3.4, CH = 3.6;
+  room(florence, FX, BZ, FZ, CH, M.plasterItaly, M.courtWood, { wainscot: 0.95, wainMat: M.damask, windows: false });
+  // table (prop box x -1.75..1.75, z -1.65..-0.45)
+  add(tbox(3.4, 0.10, 1.15, 1.3), M.walnut, 0, 0.86, -1.05, florence);
+  add(box(3.48, 0.04, 1.22), M.darkWood, 0, 0.92, -1.05, florence);
+  for (const x of [-1.55, 1.55]) for (const z of [-1.50, -0.60]) add(new THREE.CylinderGeometry(0.055, 0.045, 0.82, 10), M.darkWood, x, 0.41, z, florence);
+  deskLamp(florence, -1.40, 0.94, -1.42);
+  // Italian flag on the wall
+  add(box(0.10, 1.80, 0.10), M.darkWood, 3.30, 2.30, BZ + 0.20, florence);
+  plane(1.30, 0.86, texM(A.italianFlag(), 1, 1, '#ffffff', true), 3.68, 2.86, BZ + 0.21, florence);
+  // leather suitcase case body with black interior (sitting flush on table top y=0.94)
+  const cx = 0, cy = 0.94, cz = -1.05;
+  add(box(1.50, 0.30, 1.00), M.leather, cx, cy + 0.15, cz, florence);
+  add(box(1.38, 0.02, 0.88), M.void, cx, cy + 0.305, cz, florence, { cast: false });
+  for (const x of [cx - 0.52, cx + 0.52]) add(box(0.05, 0.32, 1.00), M.brass, x, cy + 0.16, cz, florence);
+  add(box(0.16, 0.06, 0.05), M.brass, cx, cy + 0.16, cz + 0.52, florence);
+  add(new THREE.TorusGeometry(0.10, 0.022, 6, 14), M.brass, cx, cy + 0.36, cz, florence);
+  // hinged lid (rotates open around the back edge z = cz - 0.50)
+  caseLid.position.set(cx, cy + 0.30, cz - 0.50);
+  add(box(1.50, 0.14, 1.00), M.leather, 0, 0.07, 0.50, caseLid);
+  add(box(1.38, 0.02, 0.88), M.void, 0, -0.01, 0.50, caseLid, { cast: false });
+  for (const x of [-0.52, 0.52]) add(box(0.05, 0.15, 1.00), M.brass, x, 0.08, 0.50, caseLid);
+  // false bottom panel (lifts up on one side to reveal the hidden compartment)
+  falseBottom.position.set(cx, cy + 0.35, cz + 0.45);
+  add(box(1.34, 0.035, 0.84), M.darkWood, 0, 0, -0.42, falseBottom);
+  add(box(1.28, 0.008, 0.78), M.velvet, 0, 0.022, -0.42, falseBottom, { cast: false });
+  // real Mona Lisa hidden in the false bottom, revealed as the lid & panel open
+  const fw = 0.06, fd = 0.08;
+  add(box(0.56 + fw * 2, 0.84 + fw * 2, fd), M.gilt, 0, 0, 0, caseMona);
+  add(new THREE.PlaneGeometry(0.56, 0.84), M.monaPainting, 0, 0, fd / 2 + 0.012, caseMona, { cast: false });
+  caseMona.position.set(cx, cy + 0.22, cz);
+  caseMona.rotation.set(-Math.PI / 2, 0, 0);
+  // arched window with Florence dome silhouette
+  add(box(1.50, 2.10, 0.12), M.giltDark, -3.20, 2.25, BZ + 0.16, florence);
+  add(box(1.34, 1.94, 0.05), M.windowDark, -3.20, 2.25, BZ + 0.22, florence);
+  add(new THREE.ConeGeometry(0.44, 0.42, 12), M.pot, -3.20, 2.10, BZ + 0.25, florence);
+  add(new THREE.SphereGeometry(0.07, 8, 6), M.brass, -3.20, 2.36, BZ + 0.25, florence);
+  add(box(0.06, 1.94, 0.08), M.giltBright, -3.20, 2.25, BZ + 0.26, florence);
+  // antique chair at side
+  add(box(0.50, 0.06, 0.48), M.walnut, -3.80, 0.46, 1.70, florence);
+  add(box(0.50, 0.75, 0.06), M.walnut, -3.80, 0.86, 1.46, florence);
+  chandelier(florence, 0, 3.05, 0, 0.65);
+}
+
+// ---------- SET: COURT (Florence, 1913-14) ----------
+const court = new THREE.Group(); scene.add(court);
+const gavel = new THREE.Group(); court.add(gavel);
+{
+  const FX = 5.2, BZ = -3.8, FZ = 3.8, CH = 4.2;
+  room(court, FX, BZ, FZ, CH, M.plasterItaly, M.courtWood, { wainscot: 1.30, wainMat: M.walnut, windows: false });
+  // raised dais & judge's bench (prop box x -2.1..2.1, z -3.10..-2.10)
+  add(box(4.80, 0.22, 1.30), M.darkWood, 0, 0.11, -3.05, court);
+  add(box(4.10, 1.05, 0.55), M.walnut, 0, 0.74, -2.38, court);
+  add(box(4.30, 0.09, 0.68), M.giltDark, 0, 1.30, -2.38, court);
+  // judge's chair behind the bench (judge sits here)
+  add(box(0.62, 0.08, 0.56), M.walnut, 0, 0.48, -2.80, court);
+  add(box(0.62, 0.86, 0.08), M.walnut, 0, 0.94, -3.06, court);
+  // gavel on bench
+  gavel.position.set(0.95, 1.38, -2.35);
+  add(new THREE.CylinderGeometry(0.055, 0.055, 0.26, 10), M.darkWood, 0, 0.04, 0, gavel).rotation.z = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.022, 0.022, 0.32, 8), M.darkWood, 0, 0, 0.16, gavel).rotation.x = Math.PI / 2;
+  // Italian flag behind judge + "6 МЕСЯЦЕВ" board
+  add(box(0.10, 2.50, 0.10), M.darkWood, -2.95, 2.25, BZ + 0.20, court);
+  plane(1.38, 0.92, texM(A.italianFlag(), 1, 1, '#ffffff', true), -2.40, 2.85, BZ + 0.21, court);
+  add(box(1.10, 1.10, 0.08), M.darkWood, 2.75, 2.40, BZ + 0.20, court);
+  plane(0.98, 0.96, M.chalk6, 2.75, 2.40, BZ + 0.25, court);
+  // audience benches (prop boxes x -3.4..-1.0 & 1.0..3.4, z 0.95..1.45)
+  for (const x of [-2.20, 2.20]) {
+    add(box(2.35, 0.09, 0.44), M.walnut, x, 0.46, 1.20, court);
+    add(box(2.35, 0.50, 0.07), M.walnut, x, 0.76, 1.40, court);
+    for (const dx of [-1.05, 1.05]) for (const dz of [-0.15, 0.15]) add(box(0.07, 0.42, 0.07), M.darkWood, x + dx, 0.21, 1.20 + dz, court);
   }
-  desert.userData = { cracks, cutGem, knife, wagon, coach, wheels, passengers };
+  // prisoner rail & legal papers
+  for (const x of [-1.55, 1.55]) add(new THREE.CylinderGeometry(0.035, 0.04, 0.92, 8), M.brass, x, 0.46, -0.60, court);
+  const bar = add(new THREE.CylinderGeometry(0.018, 0.018, 3.10, 6), M.velvetRed, 0, 0.72, -0.60, court, { cast: false });
+  bar.rotation.z = Math.PI / 2;
+  paperOn(court, M.paperNote, 0.40, 0.52, -0.40, 1.355, -2.38);
+  chandelier(court, 0, 3.60, 0.3, 0.95);
+}
+
+// ---------- SET: FINAL (the double-bottom suitcase) ----------
+const finalSet = new THREE.Group(); scene.add(finalSet);
+const finalLid = new THREE.Group(); finalSet.add(finalLid);
+const finalBottom = new THREE.Group(); finalSet.add(finalBottom);
+const finalMona = new THREE.Group(); finalSet.add(finalMona);
+{
+  const FX = 4.2, BZ = -3.0, FZ = 3.0, CH = 3.4;
+  room(finalSet, FX, BZ, FZ, CH, M.louvreWall, M.parquet, { wainscot: 0.95, wainMat: M.damask });
+  // side table flush with central display surface
+  add(tbox(3.4, 0.10, 1.30, 1.3), M.walnut, 0, 0.86, -0.95, finalSet);
+  add(box(3.48, 0.04, 1.38), M.darkWood, 0, 0.92, -0.95, finalSet);
+  for (const x of [-1.55, 1.55]) for (const z of [-1.48, -0.42]) add(new THREE.CylinderGeometry(0.055, 0.045, 0.82, 10), M.darkWood, x, 0.41, z, finalSet);
+  // empty gilded frame leaning behind the table
+  const ef = new THREE.Group(); ef.position.set(-1.25, 1.45, -2.35); ef.rotation.z = -0.10; finalSet.add(ef);
+  add(box(1.30 + 0.22, 1.94 + 0.22, 0.11), M.gilt, 0, 0, 0, ef);
+  add(box(1.30, 1.94, 0.02), M.void, 0, 0, 0.06, ef, { cast: false });
+  // suitcase body with black interior
+  const cx = 0.20, cy = 0.94, cz = -0.95;
+  add(box(1.70, 0.34, 1.12), M.leather, cx, cy + 0.17, cz, finalSet);
+  add(box(1.56, 0.02, 0.98), M.void, cx, cy + 0.345, cz, finalSet, { cast: false });
+  for (const x of [cx - 0.60, cx + 0.60]) add(box(0.06, 0.35, 1.12), M.brass, x, cy + 0.17, cz, finalSet);
+  add(box(0.18, 0.06, 0.06), M.brass, cx, cy + 0.17, cz + 0.58, finalSet);
+  // lid hinged at back
+  finalLid.position.set(cx, cy + 0.34, cz - 0.56);
+  add(box(1.70, 0.14, 1.12), M.leather, 0, 0.07, 0.56, finalLid);
+  add(box(1.56, 0.02, 0.98), M.void, 0, -0.01, 0.56, finalLid, { cast: false });
+  for (const x of [-0.60, 0.60]) add(box(0.06, 0.15, 1.12), M.brass, x, 0.08, 0.56, finalLid);
+  // lifted false bottom
+  finalBottom.position.set(cx, cy + 0.39, cz + 0.50);
+  add(box(1.52, 0.04, 0.96), M.darkWood, 0, 0, -0.48, finalBottom);
+  add(box(1.44, 0.008, 0.88), M.velvet, 0, 0.024, -0.48, finalBottom, { cast: false });
+  // Mona Lisa in the hidden compartment
+  const fw = 0.06, fd = 0.08;
+  add(box(0.62 + fw * 2, 0.92 + fw * 2, fd), M.gilt, 0, 0, 0, finalMona);
+  add(new THREE.PlaneGeometry(0.62, 0.92), M.monaPainting, 0, 0, fd / 2 + 0.012, finalMona, { cast: false });
+  finalMona.position.set(cx, cy + 0.24, cz);
+  finalMona.rotation.set(-Math.PI / 2, 0, 0);
+  // newspaper + small Italian flag + lamp on the table surface
+  paperOn(finalSet, M.newsFront, 0.56, 0.74, -1.30, 0.945, -0.95, 0.12);
+  add(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 8), M.darkWood, 1.48, 1.21, -1.25, finalSet);
+  plane(0.34, 0.22, texM(A.italianFlag(), 1, 1, '#ffffff', true), 1.66, 1.38, -1.25, finalSet);
+  deskLamp(finalSet, 1.45, 0.94, -0.55);
+  chandelier(finalSet, 0, 2.75, 0, 0.5);
 }
 
 // ---------- cards ----------
@@ -660,8 +721,6 @@ class Card {
   constructor() {
     [this.c, this.g] = (() => { const c = document.createElement('canvas'); c.width = CW; c.height = CARD_H; return [c, c.getContext('2d')]; })();
     this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 4;
-    // Cards use painter's order (depthWrite=false) with hard alpha cut:
-    // two overlapping characters can never punch a depth hole through an arm.
     this.mat = new THREE.MeshBasicMaterial({ map: this.t, transparent: true, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: true });
     this.mesh = new THREE.Mesh(cardGeo, this.mat); this.mesh.userData.nd = cardNd(this.t); this.mesh.castShadow = true;
     this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.t, alphaTest: 0.5 });
@@ -695,7 +754,7 @@ const rtNd = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minF
 const rtInk = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
 const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsGeo = new THREE.PlaneGeometry(2, 2);
 const fs = (mat) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(fsGeo, mat)); return s; };
-const inkU = { col: { value: rtColor.texture }, nd: { value: rtNd.texture }, res: { value: new THREE.Vector2(W, H) }, px: { value: 2.3 },
+const inkU = { col: { value: rtColor.texture }, nd: { value: rtNd.texture }, res: { value: new THREE.Vector2(W, H) }, px: { value: 2.1 },
   fogCol: { value: new THREE.Color() }, sat: { value: 1.08 }, lift: { value: new THREE.Color(0, 0, 0) },
   gain: { value: new THREE.Color(1, 1, 1) }, vig: { value: 0.18 }, flash: { value: 0 } };
 const inkScene = fs(new THREE.ShaderMaterial({ uniforms: inkU, vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
@@ -778,12 +837,30 @@ function placeSun(L, focus) {
   const az = rx(L.az), el = rx(L.el); tmpV.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
   skyU.sunDir.value.copy(tmpV);
   sun.position.copy(focus).addScaledVector(tmpV, 45); sun.target.position.copy(focus);
-  const ext = L.shadowExt || 10, sc = sun.shadow.camera;
+  const ext = L.shadowExt || 11, sc = sun.shadow.camera;
   sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 120; sc.updateProjectionMatrix();
 }
+
+// ---------- sky & lights ----------
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, sunSize: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.ShaderMaterial({
+  uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform vec3 top, hor, sunDir, sunCol; uniform float sunSize; varying vec3 vP;
+    void main(){ float h = clamp(vP.y,0.,1.); vec3 c = mix(hor, top, pow(h, .55)); if(vP.y<0.) c = hor;
+      float s = dot(normalize(vP), normalize(sunDir)); c += sunCol * (smoothstep(1.-sunSize, 1.-sunSize*.6, s) + .35*pow(max(s,0.), 24.)*step(.001,sunSize));
+      gl_FragColor = vec4(c,1.); }`,
+}));
+sky.userData.sky = true; scene.add(sky);
+const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 1); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffffff', 2); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
+scene.add(sun); scene.add(sun.target);
+scene.fog = new THREE.Fog('#ffffff', 25, 160);
+const deskLight = new THREE.PointLight('#ffd28a', 1.6, 11, 1.5); deskLight.position.set(-1.3, 2.6, -1.0); scene.add(deskLight);
+const ceilLight = new THREE.PointLight('#ffe3b5', 1.0, 14, 1.3); ceilLight.position.set(0.2, 3.8, -0.3); scene.add(ceilLight);
+
 // ---------- runtime collision contract ----------
-// Mirrors check_collisions.mjs. Every touch is recorded as
-// "object Person_N(who) Touched <модель>" and emitted to the render log.
 const collisionStats = new Map();
 window.collisionStats = collisionStats;
 window.getCollisionReport = () => [...collisionStats.entries()].map(([msg, v]) => `${msg} @frame ${v.first} (${v.frames} frames)`);
@@ -796,99 +873,79 @@ function logActorCollisions(f, list, W_) {
 }
 
 function worldState(W_, f) {
-  bank.visible = W_.set === 'bank' || W_.set === 'final';
-  jeweler.visible = W_.set === 'jeweler';
-  hall.visible = W_.set === 'hall';
+  salon.visible = W_.set === 'salon';
+  courtyard.visible = W_.set === 'courtyard';
+  guardroom.visible = W_.set === 'guardroom';
+  stair.visible = W_.set === 'stair';
   street.visible = W_.set === 'street';
-  desert.visible = W_.set === 'desert';
+  press.visible = W_.set === 'press';
+  police.visible = W_.set === 'police';
+  village.visible = W_.set === 'village';
+  florence.visible = W_.set === 'florence';
+  court.visible = W_.set === 'court';
+  finalSet.visible = W_.set === 'final';
   deskLight.intensity = W_.lampI;
-  ceilLight.intensity = W_.set === 'bank' || W_.set === 'jeweler' || W_.set === 'hall' || W_.set === 'final' ? 1.05 : 0.4;
-  scene.traverse((o) => { if (o.userData && o.userData.vista) o.material = W_.dusk ? M.townDusk : M.townDay; });
+  ceilLight.intensity = ['salon', 'stair', 'guardroom', 'court', 'florence', 'final'].includes(W_.set) ? 1.05 : 0.45;
+  deskLight.position.set(0, W_.set === 'salon' ? 3.6 : 2.3, -0.8);
 
-  const U = bank.userData;
-  U.doorPivot.rotation.y = -W_.vaultOpen * 1.85;
-  U.sack.visible = (f >= 748 && f < 1423) || (f >= 2680 && f < 2839);
-  const openAmt = (f >= 1251 && f < 1423) ? smooth(clamp((f - 1251) / 40)) : (f >= 748 && f < 901 ? 0.12 : 0);
-  const tie = (f >= 1251 && f < 1290) ? smooth(clamp((f - 1251) / 38)) : 0;
-  const spillT = (f >= 1318 && f < 1423) ? smooth(clamp((f - 1318) / 60)) : 0;
-  const bob = (f >= 610 && f < 901) ? Math.sin(f * 0.18) * 0.01 : 0;
-  U.sack.position.set(-0.37 + spillT * 0.35, 0.941 + bob + spillT * 0.08, -0.96 + spillT * 0.05);
-  U.sack.rotation.set(0, 0, -spillT * 1.25 + (f >= 1251 && f < 1423 ? Math.sin(f * 0.14) * 0.03 : 0));
-  // rope unties and slips down the sack
-  U.rope.visible = U.sack.visible && (f < 1251 || f >= 2680 || tie > 0);
-  U.rope.position.set(tie * 0.32, 0.585 - tie * 0.40, tie * 0.10);
-  U.rope.rotation.z = tie * 1.2;
-  U.sack.userData.knot.visible = U.rope.visible;
-  U.sack.userData.knot.position.set(0.14 + tie * 0.16, 0.59 - tie * 0.40, tie * 0.08);
-  // neck flares open, revealing the black interior and rough stones
-  const flare = 1 + openAmt * 0.95;
-  U.sack.userData.neck.scale.set(flare, 1 - openAmt * 0.12, flare);
-  U.sack.userData.neck.position.y = 0.64 + openAmt * 0.02;
-  U.sack.userData.lining.scale.set(flare, 1, flare);
-  U.sack.userData.mouthDark.scale.setScalar(flare);
-  U.sack.userData.mouthDark.visible = openAmt > 0.02;
-  U.roughG.visible = f >= 748 && f < 1318;
-  U.roughG.scale.setScalar(1 + openAmt * 0.25);
-  // spilled pile reveals gem by gem; individual rubies arc out of the mouth and bounce onto it
-  U.pile.visible = f >= 1322 && f < 3312;
-  U.pileGems.forEach((g, i) => { g.visible = W_.gemSpill > (i / U.pileGems.length) * 0.95; });
-  U.pour.visible = f >= 1318 && f < 3312;
-  U.pourGems.forEach((g) => {
-    const A = g.userData.anim, t = (f - A.t0) / A.dur;
-    g.visible = t >= 0;
-    if (t < 0) return;
-    const k = clamp(t), arc = Math.sin(k * Math.PI) * 0.18;
-    const bounce = k >= 1 ? Math.abs(Math.sin((k - 1) * Math.PI * 2)) * 0.024 * Math.max(0, 1 - (k - 1)) : 0;
-    g.position.set(lerp(A.src[0], A.dst[0], k), lerp(A.src[1], A.dst[1], k) + arc + bounce, lerp(A.src[2], A.dst[2], k));
-    g.rotation.set(A.spin * f, f * 0.06, A.spin * f * 0.7);
-  });
-  // one check at a time: Arnold holds it in payday; desk check appears only in no-actor inserts
-  U.check.visible = (f >= 2790 && f < 2839) || W_.finalStill;
-  U.finalGem.visible = W_.finalStill;
-  U.gag.visible = f >= 1177 && f < 1250;
-
-  const J = jeweler.userData;
-  J.note.visible = f >= 1580 && f < 1635 || f >= 1880 && f < 2013;
-  J.pNY.visible = W_.priceNY;
-  J.pLDN.visible = W_.priceLondon;
-  J.bag.visible = W_.priceLondon;
-  // loupe moves onto the hero diamond during "genuine"; balance scale beam tilts for valuations
-  const loupeT = (f >= 1580 && f < 1633) ? smooth(clamp((f - 1580) / 45)) : 0;
-  J.loupe.position.set(lerp(-0.88, -0.06, loupeT), 0.95 + Math.sin(f * 0.18) * 0.012, lerp(-0.62, -0.78, loupeT));
-  J.loupe.rotation.y = Math.sin(f * 0.12) * 0.12 + loupeT * 0.4;
-  J.heroGem.rotation.y = f * 0.03;
-  if (J.scale && J.scale.userData.beam) {
-    J.scale.userData.beam.rotation.z = W_.priceNY ? Math.sin(f * 0.09) * 0.10
-      : (W_.priceLondon ? -0.16 + Math.sin(f * 0.07) * 0.04 : 0);
+  // ---- Salon Carré: Mona Lisa on/off wall, 1911 take-down, 1914 return ----
+  const S = shotAt(f).id;
+  monaPanel.visible = W_.set === 'salon';
+  emptyFrame.visible = false;
+  smockWrap.visible = false;
+  monaPanel.position.set(0, 2.10, -4.04);
+  monaPanel.rotation.set(0, 0, 0);
+  monaPanel.scale.setScalar(1);
+  if (S === 'take_down') {
+    const t = W_.monaTake, w = W_.monaWrap;
+    // panel slides off the four iron pegs into Peruggia's arms, then gets wrapped in his smock
+    monaPanel.position.set(lerp(0, -0.35, t), lerp(2.10, 1.22, t), lerp(-4.04, -1.35, t));
+    monaPanel.rotation.set(lerp(0, -0.22, t), lerp(0, 0.28, t), lerp(0, -0.10, t));
+    monaPanel.scale.setScalar(1 - w * 0.55);
+    monaPanel.visible = w < 0.95;
+    smockWrap.visible = w > 0.05;
+    smockWrap.position.set(lerp(-0.30, -0.20, w), lerp(1.55, 1.25, w), -1.25);
+    smockWrap.rotation.set(0, 0.22, -0.10);
+    smockWrap.scale.set(0.35 + w * 0.85, 0.35 + w * 0.85, 1);
+  } else if (S === 'return') {
+    const r = W_.monaReturn;
+    emptyFrame.visible = r < 0.35;
+    monaPanel.visible = r > 0.02;
+    monaPanel.position.set(0, 2.10, lerp(-3.40, -4.04, r));
+    monaPanel.scale.setScalar(0.92 + r * 0.08);
+  } else {
+    monaPanel.visible = W_.monaOnWall;
+    emptyFrame.visible = !W_.monaOnWall && (S === 'strange' || S === 'famous' || S === 'return');
   }
-  J.pNY.position.y = 0.94; J.pNY.rotation.z = 0;
-  J.pLDN.position.y = 0.94; J.pLDN.rotation.z = 0;
 
-  const H_ = hall.userData;
-  H_.clk.userData.handH.rotation.z = -0.4 - W_.clockSpin;
-  H_.clk.userData.handM.rotation.z = 0.8 - W_.clockSpin * 3;
-  H_.charter.visible = W_.companyCharter;
-  H_.check.visible = false;
+  // ---- Staircase empty frame ----
+  foundFrame.position.y = 1.20 + W_.frameFound * 0.08;
+  foundFrame.rotation.z = 0.08 + W_.frameFound * 0.10;
 
-  const S_ = street.userData;
-  S_.wallet.visible = f >= 2308 && f < 2555;
-  S_.bidStacks.forEach((st, i) => { st.visible = f >= 2401 && f < 2555 && W_.bidStack > i / S_.bidStacks.length; });
+  // ---- Street newspapers ----
+  paperPiles.forEach((p, i) => { p.visible = W_.newsStack > (i / paperPiles.length) * 0.95 || W_.pressBurst; });
 
-  const D_ = desert.userData;
-  D_.cracks.visible = f >= 2885 && f < 3312;
-  D_.knife.visible = f >= 3000 && f < 3312;
-  D_.cutGem.visible = f >= 3172 && f < 3312;
-  D_.wagon.visible = f >= 2839 && f < 2885;
-  D_.wagon.position.x = 1.2 + W_.wagonGo * 5.2;
-  const roll = D_.wagon.position.x * 1.4;
-  (D_.wheels || []).forEach(w => { w.rotation.z = -roll; });
-  if (D_.coach) {
-    D_.coach.position.y = Math.sin(f * 0.35) * 0.015;
-    D_.coach.rotation.z = Math.sin(f * 0.22) * 0.008;
-    D_.coach.rotation.x = Math.sin(f * 0.18) * 0.004;
-  }
-  (D_.passengers || []).forEach(p => { p.visible = D_.wagon.visible; });
+  // ---- Press room ----
+  pressWheel.rotation.z = f * 0.10;
+  pressStacks.forEach((p, i) => { p.visible = W_.pressStack > (i / pressStacks.length) * 0.96; });
+
+  // ---- Courtroom gavel ----
+  gavel.rotation.z = -W_.gavel * 0.65;
+  gavel.position.y = 1.38 + W_.gavel * 0.12;
+
+  // ---- Suitcase with false bottom (Florence & final still life) ----
+  const setSuitcase = (lid, bottom, panel, open, lift, baseY) => {
+    lid.rotation.x = -open * 2.05;
+    bottom.rotation.x = lift * 1.18;
+    // Mona Lisa lies in the black-lined hidden compartment, revealed as the false bottom lifts
+    panel.visible = lift > 0.12;
+    panel.position.y = baseY + 0.32 + Math.min(lift, 0.25) * 0.20;
+    panel.rotation.x = -Math.PI / 2;
+  };
+  setSuitcase(caseLid, falseBottom, caseMona, W_.suitOpen, W_.falseBottom, 0.94);
+  setSuitcase(finalLid, finalBottom, finalMona, W_.finalOpen, W_.finalOpen * 0.9, 0.94);
 }
+
 const swapForNd = (on) => {
   scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -908,26 +965,21 @@ window.renderFrame = (f) => {
   camera.position.set(...C.pos); camera.up.set(0, 1, 0); camera.lookAt(...C.look); camera.rotateZ(rx(C.roll || 0));
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   const W_ = worldAt(f); worldState(W_, f);
-  const shadowAt = (S.set === 'desert' || S.set === 'street') ? [0, 1.0, 0.2] : [0, 1.3, -0.6];
+  const shadowAt = (W_.set === 'courtyard' || W_.set === 'street') ? [0, 1.0, 0.2] : [0, 1.8, -0.6];
   placeSun(L, new THREE.Vector3(...shadowAt));
   const A_ = actorsAt(f, W_);
   logActorCollisions(f, A_, W_);
   drawActors(A_, camera);
   sky.position.copy(camera.position);
-  // pass A: colour
   renderer.setRenderTarget(rtColor); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
-  // pass B: normal + depth
   const fog = scene.fog; scene.fog = null; const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; renderer.shadowMap.autoUpdate = false;
   swapForNd(true); renderer.setRenderTarget(rtNd); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera); swapForNd(false);
   scene.fog = fog; renderer.shadowMap.enabled = sm; renderer.shadowMap.autoUpdate = true;
-  // ink + grade
   const D = dofAt(f);
-  inkU.px.value = 2.3; inkU.flash.value = C.flash || 0;
+  inkU.px.value = 2.1; inkU.flash.value = C.flash || 0;
   renderer.setRenderTarget(rtInk); renderer.render(inkScene, fsCam);
-  // lens
   dofU.focus.value = D.focus; dofU.cinf.value = D.cinf; dofU.near.value = D.near ?? 1;
   renderer.setRenderTarget(null); renderer.render(dofScene, fsCam);
-  // captions on top
   drawCaption(captionAt(f));
   renderer.autoClear = false; renderer.render(hudScene, fsCam); renderer.autoClear = true;
   return true;
