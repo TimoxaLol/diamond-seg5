@@ -1,0 +1,35 @@
+name: chunk
+on:
+  workflow_dispatch:
+    inputs:
+      start: { description: 'First frame', required: true, default: '0' }
+      end: { description: 'Last frame', required: true, default: '40' }
+      job: { description: 'Chunk name', required: true, default: 'c00' }
+      quality: { description: 'JPEG quality', required: false, default: '0.96' }
+      frames: { description: 'Optional comma-separated sample frames (skips mp4)', required: false, default: '' }
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - if: ${{ inputs.frames == '' }}
+        run: node render.mjs frames "${{ inputs.start }}-${{ inputs.end }}" 1 "${{ inputs.quality }}"
+      - if: ${{ inputs.frames != '' }}
+        run: node render.mjs frames "${{ inputs.frames }}" 1 "${{ inputs.quality }}"
+      - if: ${{ inputs.frames == '' }}
+        run: |
+          ffmpeg -y -framerate 30 -start_number ${{ inputs.start }} -i frames/f%04d.jpg \
+            -frames:v $((${{ inputs.end }} - ${{ inputs.start }} + 1)) \
+            -c:v libx264 -preset veryfast -crf 17 -pix_fmt yuv420p -movflags +faststart chunk.mp4
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.frames == '' }}
+        with: { name: '${{ inputs.job }}', path: chunk.mp4, retention-days: 2 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.frames != '' }}
+        with: { name: '${{ inputs.job }}', path: frames/*.jpg, retention-days: 2 }
