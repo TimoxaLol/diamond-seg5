@@ -1,10 +1,10 @@
 // Doodle cast for the 1871 diamond hoax, ported from doodle-shorts-remotion.
-// Flat hand-drawn bean-head cards in 600x1000 design space, soles at y=975.
-// Metric doodle coordinates (x right, z up from floor) use PP = 690 design px per meter.
+// Flat hand-drawn bean-head cards in 900x1000 design space (wide margins for raised arms
+// and full top hats), soles near y=978. Metric doodle coords use PP = 620 design px/m.
 export const INK = '#2a1d1a';
-export const PP = 690;
-const X = (x) => 300 + x * PP;
-const Y = (z) => 975 - z * PP;
+export const PP = 620;
+const X = (x) => 450 + x * PP;
+const Y = (z) => 992 - z * PP;
 const R0 = 0.27, W = 0.27, H = 0.36, HIP = 0.4;
 
 export const CAST = {
@@ -88,7 +88,8 @@ function handPos(pose, side, f, walk, stride, phase = 0) {
     x += -side * stride * 0.11;
     z += Math.abs(stride) * 0.07;
   }
-  return [x, z];
+  // keep hands (with their 30 px ink circle) inside the 900x1000 card — no clipped arms
+  return [clamp(x, -0.60, 0.60), clamp(z, 0.06, 1.18)];
 }
 
 // ---------- 2D held props (drawn anchored to a hand) ----------
@@ -142,7 +143,7 @@ function propDraw(g, kind, x, y, f) {
   g.restore();
 }
 
-/** Draw one doodle character card. ctx is transformed to 600x1000 design space. */
+/** Draw one doodle character card. ctx is transformed to 900x1000 design space. */
 export function drawCast(g, who, o = {}, f = 0) {
   const C = CAST[who] || CAST.arnold;
   const E = EXPR[o.expr || 'neutral'] || EXPR.neutral;
@@ -260,7 +261,9 @@ export function drawCast(g, who, o = {}, f = 0) {
     // Anchor the prop directly to the gripping hand (no floating paper/cheque).
     const dx = pk === 'check' ? (right ? 62 : -62) : (right ? 28 : -28);
     const dy = pk === 'check' ? 22 : -24;
-    const px = X(propHand[0]) + dx, py = Y(propHand[1]) + dy;
+    const margin = pk === 'check' ? 104 : 72;
+    const px = clamp(X(propHand[0]) + dx, margin, 900 - margin);
+    const py = clamp(Y(propHand[1]) + dy, 56, 940);
     if (pk === 'check') {
       // visible grip line from hand to the corner of the cheque
       g.strokeStyle = INK; g.lineWidth = 5; g.beginPath();

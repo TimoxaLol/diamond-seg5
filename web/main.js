@@ -1,6 +1,6 @@
 import * as THREE from './lib/three.module.js';
 import * as P from './paint.js';
-import { SHOTS, TOTAL, shotAt, camAt, dofAt, LIGHTS, lightFor, actorsAt, worldAt, captionAt } from './story.js';
+import { SHOTS, TOTAL, shotAt, camAt, dofAt, LIGHTS, lightFor, actorsAt, worldAt, captionAt, checkActorCollisions } from './story.js';
 
 const W = 1080, H = 1920;
 const canvas = document.getElementById('c');
@@ -20,7 +20,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // ---------- toon materials ----------
 const grad = (() => { const d = new Uint8Array([90, 90, 90, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 2, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 const toon = (opts) => new THREE.MeshToonMaterial({ gradientMap: grad, ...opts });
-const texM = (c, rx_ = 1, ry_ = 1, color = '#ffffff') => toon({ map: P.tex(c, rx_, ry_), color });
+const texM = (c, rx_ = 1, ry_ = 1, color = '#ffffff', clamp = false) => toon({ map: P.tex(c, rx_, ry_, clamp), color });
 
 const M = {
   parquet: texM(P.parquet(21), 3, 3),
@@ -43,16 +43,16 @@ const M = {
   metal: texM(P.metal(36), 1, 1),
   money: texM(P.banknotes(37), 1, 1),
   shade: texM(P.lampshade(38), 1, 1),
-  check: texM(P.bankCheck('600 000'), 1, 1),
-  news: texM(P.newspaper(), 1, 1),
-  map: texM(P.claimMap(), 1, 1),
-  charter: texM(P.charter('КОМПАНИЯ', '10 000 000'), 1, 1),
-  claimSign: texM(P.woodSign('АЛМАЗНОЕ МЕСТОРОЖДЕНИЕ'), 1, 1),
-  bankSign: texM(P.woodSign('БАНК КАЛИФОРНИИ', '#26374c', '#f0dfb8'), 1, 1),
-  jewelSign: texM(P.woodSign('ЮВЕЛИРНАЯ МАСТЕРСКАЯ', '#24423d', '#e9dfc2'), 1, 1),
-  priceNY: texM(P.plaque('$150 000', '#e8d8b4', '#6b2420'), 1, 1),
-  priceLDN: texM(P.plaque('$20 000', '#e2d6b6', '#3d4c5c'), 1, 1),
-  genuine: texM(P.paperNote('ПОДЛИННЫЕ'), 1, 1),
+  check: texM(P.bankCheck('600 000'), 1, 1, '#ffffff', true),
+  news: texM(P.newspaper(), 1, 1, '#ffffff', true),
+  map: texM(P.claimMap(), 1, 1, '#ffffff', true),
+  charter: texM(P.charter('КОМПАНИЯ', '10 000 000'), 1, 1, '#ffffff', true),
+  claimSign: texM(P.woodSign('АЛМАЗНОЕ МЕСТОРОЖДЕНИЕ'), 1, 1, '#ffffff', true),
+  bankSign: texM(P.woodSign('БАНК КАЛИФОРНИИ', '#26374c', '#f0dfb8'), 1, 1, '#ffffff', true),
+  jewelSign: texM(P.woodSign('ЮВЕЛИРНАЯ МАСТЕРСКАЯ', '#24423d', '#e9dfc2'), 1, 1, '#ffffff', true),
+  priceNY: texM(P.plaque('$150 000', '#e8d8b4', '#6b2420'), 1, 1, '#ffffff', true),
+  priceLDN: texM(P.plaque('$20 000', '#e2d6b6', '#3d4c5c'), 1, 1, '#ffffff', true),
+  genuine: texM(P.paperNote('ПОДЛИННЫЕ'), 1, 1, '#ffffff', true),
   cream: toon({ color: '#f0e4ce' }),
   white: toon({ color: '#f8f4eb' }),
   darkWood: toon({ color: '#5b3a24' }),
@@ -111,6 +111,14 @@ const tbox = (w, h, d, t = 1.5) => {
 const plane = (w, h, mat, x, y, z, parent, opts = {}) => {
   const m = add(new THREE.PlaneGeometry(w, h), mat, x, y, z, parent, { cast: false, ...opts });
   m.userData.ndSkip = opts.ndSkip ?? false; return m;
+};
+// Document on a surface: one crisp 0..1 UV face, never tiled or clipped by repeat wrapping.
+const paperOn = (parent, mat, w, d, x, y, z, rotY = 0) => {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; parent.add(g);
+  add(box(w, 0.006, d), M.cream, 0, 0, 0, g, { cast: false });
+  const p = add(new THREE.PlaneGeometry(w, d), mat, 0, 0.004, 0, g, { cast: false });
+  p.rotation.x = -Math.PI / 2;
+  return g;
 };
 // A faceted gem: crown cone + pavilion inverted cone + girdle
 const gemMesh = (mat, r = 0.06, h = 0.09, parent = scene, rough = false) => {
@@ -303,8 +311,8 @@ const bank = new THREE.Group(); scene.add(bank);
     pourGems.push(g);
   }
   // bank check + release document (each flush on its own surface, no overlapping props)
-  add(tbox(0.48, 0.006, 0.22, 0.4), [M.cream, M.cream, M.check, M.cream, M.cream, M.cream], -0.35, 0.934, -0.40, bank, { cast: false });
-  add(tbox(0.34, 0.006, 0.44, 0.4), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], -1.00, 0.933, -0.80, bank, { cast: false });
+  const check = paperOn(bank, M.check, 0.48, 0.22, -0.35, 0.934, -0.40);
+  paperOn(bank, M.genuine, 0.34, 0.44, -1.00, 0.933, -0.80);
   // single cut diamond for final still-life
   const finalGem = gemMesh(M.diamond, 0.105, 0.16, bank, false);
   finalGem.position.set(0.15, 1.01, -1.18);
@@ -321,9 +329,7 @@ const bank = new THREE.Group(); scene.add(bank);
   // gold nugget / garden cabbage gag
   const gag = add(new THREE.DodecahedronGeometry(0.13, 0), M.gold, 1.35, 1.06, -0.75, bank);
   gag.userData.isGag = true;
-  bank.userData = { sack, rope, roughG, pile, pileGems, pour, pourGems, doorPivot,
-    check: bank.children.find(o => o.geometry && o.geometry.type === 'BoxGeometry' && Math.abs(o.position.x + 0.35) < 0.01 && Math.abs(o.position.y - 0.934) < 0.01),
-    finalGem, gag };
+  bank.userData = { sack, rope, roughG, pile, pileGems, pour, pourGems, doorPivot, check, finalGem, gag };
 }
 
 // ---------- SET: JEWELLER (also NY valuation / London cost) ----------
@@ -378,9 +384,9 @@ const jeweler = new THREE.Group(); scene.add(jeweler);
   add(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.brass, 0, 0, 0, loupe).rotation.x = Math.PI / 2;
   add(new THREE.CylinderGeometry(0.01,0.008,0.16,8), M.walnut, 0.09, -0.08, 0, loupe).rotation.z = -0.6;
   add(new THREE.CylinderGeometry(0.052,0.052,0.01,14), M.glass, 0,0,0,loupe).rotation.x = Math.PI/2;
-  const note = add(tbox(0.42, 0.006, 0.55, 0.5), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], -0.95, 0.945, -0.98, jeweler, { cast: false });
-  const pNY = add(tbox(0.66, 0.02, 0.28, 0.4), [M.brass, M.brass, M.priceNY, M.brass, M.brass, M.brass], 0.18, 0.945, -1.32, jeweler);
-  const pLDN = add(tbox(0.58, 0.02, 0.24, 0.4), [M.darkWood, M.darkWood, M.priceLDN, M.darkWood, M.darkWood, M.darkWood], -0.58, 0.945, -0.55, jeweler);
+  const note = paperOn(jeweler, M.genuine, 0.42, 0.55, -0.95, 0.945, -0.98);
+  const pNY = paperOn(jeweler, M.priceNY, 0.66, 0.28, 0.18, 0.945, -1.32);
+  const pLDN = paperOn(jeweler, M.priceLDN, 0.58, 0.24, -0.58, 0.945, -0.55);
   // cheap paper bag for London purchase
   const bag = add(tbox(0.22, 0.30, 0.16, 0.3), M.burlap, -1.02, 1.08, -0.58, jeweler);
   plant(jeweler, -3.4, 2.25, 0.8);
@@ -418,8 +424,8 @@ const hall = new THREE.Group(); scene.add(hall);
     add(tbox(0.42, 0.06, 0.24, 0.25), M.money, x, 0.97, z, hall);
   }
   // charter / company document + check
-  const charter = add(tbox(0.84, 0.007, 0.60, 0.5), [M.cream, M.cream, M.charter, M.cream, M.cream, M.cream], 0.0, 0.945, -0.78, hall, { cast: false });
-  const check = add(tbox(0.66, 0.007, 0.32, 0.4), [M.cream, M.cream, M.check, M.cream, M.cream, M.cream], 0.0, 0.944, -0.35, hall, { cast: false });
+  const charter = paperOn(hall, M.charter, 0.84, 0.60, 0.0, 0.945, -0.78);
+  const check = paperOn(hall, M.check, 0.66, 0.32, 0.0, 0.944, -0.35);
   // chairs around table
   for (const x of [-2.2, -0.8, 0.8, 2.2]) {
     const ch = new THREE.Group(); ch.position.set(x, 0, -1.95); hall.add(ch);
@@ -479,7 +485,7 @@ const street = new THREE.Group(); scene.add(street);
     add(box(0.80, 1.95, 0.10), M.darkWood, x + w * 0.26, 1.18, 0.55, street);
   };
   shop(-6.4, 4.6, 3.8, M.jewelSign);
-  shop(6.4, 4.6, 4.0, texM(P.woodSign('ТОРГОВЫЙ ДОМ', '#3a2a1e', '#efe0b8'), 1, 1));
+  shop(6.4, 4.6, 4.0, texM(P.woodSign('ТОРГОВЫЙ ДОМ', '#3a2a1e', '#efe0b8'), 1, 1, '#ffffff', true));
   // street lamps, telegraph poles, wires, hitching rail
   for (const x of [-4.2, 4.2]) {
     add(new THREE.CylinderGeometry(0.055, 0.075, 4.1, 10), M.iron, x, 2.05, 3.35, street);
@@ -638,7 +644,7 @@ const desert = new THREE.Group(); scene.add(desert);
     const cv = document.createElement('canvas'); cv.width = cv.height = 256;
     const g = cv.getContext('2d'); passDraw(who)(g);
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-    const pm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, fog: true });
+    const pm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: true });
     const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), pm);
     ph.position.set(x, 1.05, 0.575); ph.userData.nd = cardNd(tx); ph.userData.ndSkip = false;
     ph.castShadow = false; coach.add(ph); passengers.push(ph);
@@ -648,13 +654,15 @@ const desert = new THREE.Group(); scene.add(desert);
 
 // ---------- cards ----------
 const CW = 1200, CARD_H = 2000, CM = 2.25;
-const cardGeo = new THREE.PlaneGeometry(CM * 0.6, CM); cardGeo.translate(0, CM / 2 - CM * 0.025, 0);
+const cardGeo = new THREE.PlaneGeometry(CM * 0.9, CM); cardGeo.translate(0, CM / 2 - CM * 0.025, 0);
 const blobTex = P.tex(P.radial('20,14,30', 0.45));
 class Card {
   constructor() {
     [this.c, this.g] = (() => { const c = document.createElement('canvas'); c.width = CW; c.height = CARD_H; return [c, c.getContext('2d')]; })();
     this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 4;
-    this.mat = new THREE.MeshBasicMaterial({ map: this.t, transparent: true, alphaTest: 0.02, side: THREE.DoubleSide, fog: true });
+    // Cards use painter's order (depthWrite=false) with hard alpha cut:
+    // two overlapping characters can never punch a depth hole through an arm.
+    this.mat = new THREE.MeshBasicMaterial({ map: this.t, transparent: true, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: true });
     this.mesh = new THREE.Mesh(cardGeo, this.mat); this.mesh.userData.nd = cardNd(this.t); this.mesh.castShadow = true;
     this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.t, alphaTest: 0.5 });
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, fog: true }));
@@ -664,7 +672,7 @@ class Card {
   draw(key, fn) {
     if (key === this.key) return; this.key = key;
     const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, CW, CARD_H);
-    g.setTransform(CW / 600, 0, 0, CARD_H / 1000, 0, 0);
+    g.setTransform(CW / 900, 0, 0, CARD_H / 1000, 0, 0);
     fn(g); this.t.needsUpdate = true;
   }
 }
@@ -776,69 +784,14 @@ function placeSun(L, focus) {
 // ---------- runtime collision contract ----------
 // Mirrors check_collisions.mjs. Every touch is recorded as
 // "object Person_N(who) Touched <модель>" and emitted to the render log.
-const COL_CHAIRS = [-2.2, -0.8, 0.8, 2.2];
-const BOX = (x0, x1, z0, z1, name) => ({ x0, x1, z0, z1, name });
-const STATIC_COLLIDERS = {
-  bank: [
-    BOX(-1.73, 1.73, -1.53, -0.27, 'стол'),
-    BOX(-4.55, -2.95, -2.06, -1.44, 'шкаф'),
-    BOX(4.05, 4.45, -2.47, -0.73, 'стеллаж'),
-    BOX(-4.25, -3.55, 2.30, 3.00, 'растение'),
-    BOX(3.60, 4.30, 2.40, 3.10, 'растение'),
-  ],
-  final: [],
-  jeweler: [
-    BOX(-1.53, 1.53, -1.46, -0.34, 'верстак'),
-    BOX(-3.46, -1.94, -3.12, -2.68, 'витрина'),
-    BOX(1.94, 3.46, -3.12, -2.68, 'витрина'),
-    BOX(-3.75, -3.05, 1.90, 2.60, 'растение'),
-  ],
-  hall: [
-    BOX(-2.34, 2.34, -1.64, 0.04, 'стол'),
-    BOX(-0.52, 0.52, -4.16, -3.90, 'часы'),
-  ],
-  street: [
-    BOX(-3.60, 3.60, -2.55, -1.30, 'фасад банка'),
-    BOX(-1.60, 1.60, -1.52, -0.65, 'ступени'),
-    ...[-2.85, -1.20, 1.20, 2.85].map((x) => BOX(x - 0.25, x + 0.25, -1.50, -1.00, 'колонна')),
-    BOX(-8.75, -4.05, 0.45, 0.65, 'фасад магазина'),
-    BOX(4.05, 8.75, 0.45, 0.65, 'фасад магазина'),
-    BOX(0.01, 0.29, 1.85, 2.05, 'кошелёк'),
-  ],
-  desert: [
-    BOX(-1.16, 1.16, -1.57, 0.07, 'камень'),
-    BOX(0.24, 1.00, -1.73, -0.97, 'яма'),
-    BOX(-1.94, -1.76, -1.84, -1.66, 'вывеска'),
-  ],
-};
 const collisionStats = new Map();
 window.collisionStats = collisionStats;
 window.getCollisionReport = () => [...collisionStats.entries()].map(([msg, v]) => `${msg} @frame ${v.first} (${v.frames} frames)`);
-function checkActorCollisions(f, list, W_) {
-  const cols = [...(STATIC_COLLIDERS[W_.set] || [])];
-  if (W_.set === 'bank') cols.push(W_.vaultOpen > 0.15
-    ? BOX(0.35, 2.25, -3.30, -1.45, 'дверь сейфа')
-    : BOX(1.45, 3.65, -3.55, -3.20, 'дверь сейфа'));
-  if (W_.set === 'hall') for (const x of COL_CHAIRS) cols.push(BOX(x - 0.26, x + 0.26, -2.22, -1.68, 'стул'));
-  const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
-  const record = (msg) => {
+function logActorCollisions(f, list, W_) {
+  for (const msg of checkActorCollisions(f, list, W_, false)) {
     const v = collisionStats.get(msg);
     if (v) v.frames++;
     else { collisionStats.set(msg, { first: f, frames: 1 }); console.log('COLLISION ' + msg + ` @frame ${f}`); }
-  };
-  for (let i = 0; i < list.length; i++) {
-    const a = list[i], hw = 0.55 * (a.s || 1);
-    const ab = BOX(a.x - hw, a.x + hw, a.z - 0.06, a.z + 0.06, '');
-    for (const c of cols) {
-      if (a.sit && c.name === 'стул' && Math.abs((c.x0 + c.x1) / 2 - a.x) < 0.35) continue;
-      if (hit(ab, c)) record(`object Person_${i + 1}(${a.who || '?'}) Touched ${c.name}`);
-    }
-    for (let j = i + 1; j < list.length; j++) {
-      const b = list[j], hb = 0.55 * (b.s || 1);
-      if (hit(ab, BOX(b.x - hb, b.x + hb, b.z - 0.06, b.z + 0.06, ''))) {
-        record(`object Person_${i + 1}(${a.who || '?'}) Touched Person_${j + 1}(${b.who || '?'})`);
-      }
-    }
   }
 }
 
@@ -889,7 +842,7 @@ function worldState(W_, f) {
     g.position.set(lerp(A.src[0], A.dst[0], k), lerp(A.src[1], A.dst[1], k) + arc + bounce, lerp(A.src[2], A.dst[2], k));
     g.rotation.set(A.spin * f, f * 0.06, A.spin * f * 0.7);
   });
-  // bank check on desk visible during check insert and final still-life only (no duplicate while held)
+  // one check at a time: Arnold holds it in payday; desk check appears only in no-actor inserts
   U.check.visible = (f >= 2790 && f < 2839) || W_.finalStill;
   U.finalGem.visible = W_.finalStill;
   U.gag.visible = f >= 1177 && f < 1250;
@@ -915,7 +868,7 @@ function worldState(W_, f) {
   H_.clk.userData.handH.rotation.z = -0.4 - W_.clockSpin;
   H_.clk.userData.handM.rotation.z = 0.8 - W_.clockSpin * 3;
   H_.charter.visible = W_.companyCharter;
-  H_.check.visible = f >= 2113 && f < 2227;
+  H_.check.visible = false;
 
   const S_ = street.userData;
   S_.wallet.visible = f >= 2308 && f < 2555;
@@ -958,7 +911,7 @@ window.renderFrame = (f) => {
   const shadowAt = (S.set === 'desert' || S.set === 'street') ? [0, 1.0, 0.2] : [0, 1.3, -0.6];
   placeSun(L, new THREE.Vector3(...shadowAt));
   const A_ = actorsAt(f, W_);
-  checkActorCollisions(f, A_, W_);
+  logActorCollisions(f, A_, W_);
   drawActors(A_, camera);
   sky.position.copy(camera.position);
   // pass A: colour

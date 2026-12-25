@@ -314,6 +314,84 @@ export const SET_BOUNDS = {
   hall:   { x: [-3.6, 3.6], z: [-2.15, 2.2] },
   final:  { x: [-3.0, 3.0], z: [0.05, 2.1] },
 };
+
+// ---------- collision contract (single source of truth for authoring check & render log) ----------
+// Doodle cards are 900x1000 design space on CM*0.9 x CM planes; inked arms reach ±0.89*s world units.
+// Footprints use that real inked width, not the torso width, so arms never clip into other actors or props.
+export const CARD_HW = 0.89, CARD_HZ = 0.14;
+export const COL_CHAIRS = [-2.2, -0.8, 0.8, 2.2];
+const BOX = (x0, x1, z0, z1, name) => ({ x0, x1, z0, z1, name });
+export const PROP_BOXES = {
+  bank: [
+    BOX(-1.73, 1.73, -1.53, -0.27, 'стол'),
+    BOX(-4.55, -2.95, -2.06, -1.44, 'шкаф'),
+    BOX(4.05, 4.45, -2.47, -0.73, 'стеллаж'),
+    BOX(-4.25, -3.55, 2.30, 3.00, 'растение'),
+    BOX(3.60, 4.30, 2.40, 3.10, 'растение'),
+  ],
+  final: [],
+  jeweler: [
+    BOX(-1.53, 1.53, -1.46, -0.34, 'верстак'),
+    BOX(-3.46, -1.94, -3.12, -2.68, 'витрина'),
+    BOX(1.94, 3.46, -3.12, -2.68, 'витрина'),
+    BOX(-3.75, -3.05, 1.90, 2.60, 'растение'),
+  ],
+  hall: [
+    BOX(-2.34, 2.34, -1.64, 0.04, 'стол'),
+    BOX(-0.52, 0.52, -4.16, -3.90, 'часы'),
+  ],
+  street: [
+    BOX(-3.60, 3.60, -2.55, -1.30, 'фасад банка'),
+    BOX(-1.60, 1.60, -1.52, -0.65, 'ступени'),
+    ...[-2.85, -1.20, 1.20, 2.85].map((x) => BOX(x - 0.25, x + 0.25, -1.50, -1.00, 'колонна')),
+    BOX(-8.75, -4.05, 0.45, 0.65, 'фасад магазина'),
+    BOX(4.05, 8.75, 0.45, 0.65, 'фасад магазина'),
+    BOX(0.01, 0.29, 1.85, 2.05, 'кошелёк'),
+  ],
+  desert: [
+    BOX(-1.16, 1.16, -1.57, 0.07, 'камень'),
+    BOX(0.24, 1.00, -1.73, -0.97, 'яма'),
+    BOX(-1.94, -1.76, -1.84, -1.66, 'вывеска'),
+  ],
+};
+export const collidersAt = (T) => {
+  const cols = [...(PROP_BOXES[T.set] || [])];
+  if (T.set === 'bank') cols.push(T.vaultOpen > 0.15
+    ? BOX(0.35, 2.25, -3.30, -1.45, 'дверь сейфа')
+    : BOX(1.45, 3.65, -3.55, -3.20, 'дверь сейфа'));
+  if (T.set === 'hall') for (const x of COL_CHAIRS) cols.push(BOX(x - 0.26, x + 0.26, -2.22, -1.68, 'стул'));
+  if (T.set === 'desert') {
+    const wx = 1.2 + (T.wagonGo || 0) * 5.2;
+    cols.push(BOX(wx - 1.25, wx + 1.25, 1.15, 2.55, 'карета'));
+  }
+  return cols;
+};
+export const actorBox = (a) => {
+  const hw = CARD_HW * (a.s || 1);
+  return { x0: a.x - hw, x1: a.x + hw, z0: a.z - CARD_HZ, z1: a.z + CARD_HZ };
+};
+export const boxesHit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
+export function checkActorCollisions(f, list, T, log = true) {
+  const cols = collidersAt(T), hits = [];
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], ab = actorBox(a);
+    for (const c of cols) {
+      if (a.sit && c.name === 'стул' && Math.abs((c.x0 + c.x1) / 2 - a.x) < 0.35) continue;
+      if (boxesHit(ab, c)) {
+        const msg = `object Person_${i + 1}(${a.who}) Touched ${c.name}`;
+        hits.push(msg); if (log) console.log(`${msg} @frame ${f}`);
+      }
+    }
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j];
+      if (boxesHit(ab, actorBox(b))) {
+        const msg = `object Person_${i + 1}(${a.who}) Touched Person_${j + 1}(${b.who})`;
+        hits.push(msg); if (log) console.log(`${msg} @frame ${f}`);
+      }
+    }
+  }
+  return hits;
+}
 const act = (who, o, pos, f, extra = {}) => ({
   who, sit: !!o.sit, key: who + JSON.stringify(o) + ':' + Math.round(f / 2), draw: (g) => drawCast(g, who, o, f),
   x: pos[0], y: pos[1] || 0, z: pos[2], ...extra,
@@ -475,7 +553,7 @@ export const actorsBaseAt = (f, T) => {
                       blink: blink(f, 3), lean: -0.04 }, [-0.85, 0, 0.45]);
       add('slack', { expr: 'smug', L: 'cross', R: 'cross', blink: blink(f, 13), lean: -0.03 },
           [0.55, 0, 0.30]);
-      add('investorA', { expr: 'nervous', L: 'reach', R: 'hold', prop: 'check', talk: talkPulse(f, 2130, 2200),
+      add('investorA', { expr: 'nervous', L: 'reach', R: 'pointFwd', talk: talkPulse(f, 2130, 2200),
                          blink: blink(f, 5), lean: 0.08 }, [2.90, 0, 0.45]);
       break;
     }
@@ -603,6 +681,55 @@ export const camAt = (f) => {
   return c;
 };
 
+// Layout solver: keep every inked card inside SET_BOUNDS and clear of props and other cards,
+// so no arm ever gets cut by another actor's plane or by a piece of furniture.
+function solveLayout(list, S, T) {
+  const Bnd = SET_BOUNDS[S.set], cols = collidersAt(T);
+  const clampIn = (a) => {
+    const hw = CARD_HW * (a.s || 1);
+    a.x = clamp(a.x, Bnd.x[0] + hw, Bnd.x[1] - hw);
+    a.z = clamp(a.z, Bnd.z[0] + CARD_HZ, Bnd.z[1] - CARD_HZ);
+  };
+  for (let it = 0; it < 8; it++) {
+    for (const a of list) clampIn(a);
+    // actor vs actor: separate along x (or z when the row is too crowded)
+    const fits = (a) => {
+      const hw = CARD_HW * (a.s || 1);
+      return a.x >= Bnd.x[0] + hw - 1e-6 && a.x <= Bnd.x[1] - hw + 1e-6 &&
+             a.z >= Bnd.z[0] + CARD_HZ - 1e-6 && a.z <= Bnd.z[1] - CARD_HZ + 1e-6;
+    };
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      if (!boxesHit(actorBox(a), actorBox(b))) continue;
+      const minX = CARD_HW * ((a.s || 1) + (b.s || 1)) + 0.04, minZ = CARD_HZ * 2 + 0.04;
+      const dx = b.x - a.x, sx = dx >= 0 ? 1 : -1, shX = Math.max(0, (minX - Math.abs(dx)) / 2);
+      const dz = b.z - a.z, sz = dz >= 0 ? 1 : -1, shZ = Math.max(0, (minZ - Math.abs(dz)) / 2);
+      const okX = fits({ ...a, x: a.x - sx * shX }) && fits({ ...b, x: b.x + sx * shX });
+      const okZ = fits({ ...a, z: a.z - sz * shZ }) && fits({ ...b, z: b.z + sz * shZ });
+      if (okZ && (!okX || shZ <= shX * 1.3)) { a.z -= sz * shZ; b.z += sz * shZ; }
+      else { a.x -= sx * shX; b.x += sx * shX; }
+    }
+    // actor vs prop: smallest valid push along x or z
+    for (const a of list) {
+      for (const c of cols) {
+        if (a.sit && c.name === 'стул' && Math.abs((c.x0 + c.x1) / 2 - a.x) < 0.35) continue;
+        const ab = actorBox(a);
+        if (!boxesHit(ab, c)) continue;
+        const cand = [['x', c.x0 - ab.x1], ['x', c.x1 - ab.x0], ['z', c.z0 - ab.z1], ['z', c.z1 - ab.z0]]
+          .map(([axis, d]) => {
+            const hw = CARD_HW * (a.s || 1);
+            const nx = axis === 'x' ? a.x + d : a.x, nz = axis === 'z' ? a.z + d : a.z;
+            const ok = nx >= Bnd.x[0] + hw - 1e-6 && nx <= Bnd.x[1] - hw + 1e-6 &&
+                       nz >= Bnd.z[0] + CARD_HZ - 1e-6 && nz <= Bnd.z[1] - CARD_HZ + 1e-6;
+            return { axis, d, cost: Math.abs(d) + (ok ? 0 : 100) };
+          }).sort((u, v) => u.cost - v.cost)[0];
+        a[cand.axis] += cand.d;
+      }
+    }
+  }
+  for (const a of list) clampIn(a);
+}
+
 export const actorsAt = (f, T) => {
   const S = shotAt(f), F = FIT[S.id], list = actorsBaseAt(f, T);
   if (F && (F.kx !== undefined && F.kx !== 1 || F.s !== undefined)) {
@@ -612,11 +739,12 @@ export const actorsAt = (f, T) => {
         const dz = (C.look[2] - C.pos[2]) || 1e-6;
         const t = (a.z - C.pos[2]) / dz;
         const cx = C.pos[0] + (C.look[0] - C.pos[0]) * t;
-        const hw = 0.55 * (a.s || 1);
+        const hw = CARD_HW * (a.s || 1);
         a.x = clamp(cx + (a.x - cx) * F.kx, B.x[0] + hw, B.x[1] - hw);
       }
       if (F.s !== undefined) a.s = F.s;
     }
   }
+  solveLayout(list, S, T);
   return list;
 };
