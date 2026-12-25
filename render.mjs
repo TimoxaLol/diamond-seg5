@@ -9,7 +9,9 @@ const srv = http.createServer((q, s) => { const p = path.join(root, decodeURICom
 await new Promise(r => srv.on('listening', r));
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-gpu-sandbox', '--disable-dev-shm-usage'] });
 const pg = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-pg.on('console', m => console.log('PAGE', m.text())); pg.on('pageerror', e => console.log('ERR', e.message));
+const collisions = [];
+pg.on('console', m => { const t = m.text(); console.log('PAGE', t); if (t.startsWith('COLLISION ')) collisions.push(t); });
+pg.on('pageerror', e => console.log('ERR', e.message));
 await pg.goto(`http://localhost:${srv.address().port}/index.html${process.env.HASH||""}`);
 await pg.waitForFunction(() => window.ready || window.err, null, { timeout: 180000 });
 if (await pg.evaluate(() => window.err)) { console.log('page error'); process.exit(1); }
@@ -20,4 +22,10 @@ for (const f of frames) {
   fs.writeFileSync(path.join(outdir, `f${String(f).padStart(4, '0')}.jpg`), Buffer.from(d.split(',')[1], 'base64'));
 }
 console.log(`done ${frames.length} frames, ${((Date.now() - t0) / frames.length / 1000).toFixed(2)} s/frame`);
+if (collisions.length) {
+  fs.writeFileSync('collisions.log', collisions.join('\n') + '\n');
+  console.log(`COLLISION SUMMARY: ${collisions.length} touch events`);
+} else {
+  console.log('COLLISION SUMMARY: 0 touch events');
+}
 await b.close(); srv.close();

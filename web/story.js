@@ -305,16 +305,17 @@ export const captionAt = (f) => {
 
 // ---------- actors ----------
 // SET_BOUNDS enforce that no actor can ever intersect a wall of its current set.
+// Actor footprints stay outside every solid prop and room wall (see check_collisions.mjs).
 export const SET_BOUNDS = {
-  desert: { x: [-4.2, 4.2], z: [-1.4, 3.8] },
-  street: { x: [-4.0, 4.0], z: [0.0, 2.8] },
-  bank:   { x: [-3.2, 3.2], z: [-2.1, 2.2] },
-  jeweler:{ x: [-2.8, 2.8], z: [-1.8, 1.8] },
-  hall:   { x: [-3.8, 3.8], z: [-2.4, 2.6] },
-  final:  { x: [-3.2, 3.2], z: [-2.1, 2.2] },
+  desert: { x: [-3.8, 3.8], z: [0.85, 3.0] },
+  street: { x: [-3.5, 3.5], z: [0.80, 2.65] },
+  bank:   { x: [-3.0, 3.0], z: [0.05, 2.1] },
+  jeweler:{ x: [-2.6, 2.6], z: [0.05, 1.7] },
+  hall:   { x: [-3.6, 3.6], z: [-2.15, 2.2] },
+  final:  { x: [-3.0, 3.0], z: [0.05, 2.1] },
 };
 const act = (who, o, pos, f, extra = {}) => ({
-  key: who + JSON.stringify(o) + ':' + Math.round(f / 2), draw: (g) => drawCast(g, who, o, f),
+  who, sit: !!o.sit, key: who + JSON.stringify(o) + ':' + Math.round(f / 2), draw: (g) => drawCast(g, who, o, f),
   x: pos[0], y: pos[1] || 0, z: pos[2], ...extra,
 });
 const blink = (f, s) => blinkAt(f, s);
@@ -326,8 +327,10 @@ export const actorsBaseAt = (f, T) => {
   const S = shotAt(f), out = [];
   const add = (who, o, pos, extra) => {
     const B = SET_BOUNDS[S.set];
-    const x = clamp(pos[0], B.x[0], B.x[1]), z = clamp(pos[2], B.z[0], B.z[1]);
-    out.push(act(who, o, [x, extra && extra.y || 0, z], f, { s: SET_SCALE[S.set] || 0.72, ...extra }));
+    const s = SET_SCALE[S.set] || 0.72, hw = 0.55 * s;
+    const x = clamp(pos[0], B.x[0] + hw, B.x[1] - hw);
+    const z = clamp(pos[2], B.z[0] + 0.06, B.z[1] - 0.06);
+    out.push(act(who, o, [x, extra && extra.y || 0, z], f, { s, ...extra }));
   };
 
   switch (S.id) {
@@ -335,16 +338,16 @@ export const actorsBaseAt = (f, T) => {
       const t = smooth(ramp(f, 20, 120));
       add('arnold', { expr: 'smug', L: 'hold', R: 'pointFwd', prop: 'check', talk: talkPulse(f, 0, 185),
                       blink: blink(f, 3), headTilt: Math.sin(f * 0.05) * 0.03 },
-          [lerp(-0.85, -0.65, t), 0, 0.70]);
+          [lerp(-0.95, -0.75, t), 0, 1.05]);
       add('slack', { expr: 'smile', L: 'hold', R: 'wave', prop: 'gem', wavePhase: 0.4,
                      blink: blink(f, 9), headTilt: -0.04 },
-          [lerp(0.90, 0.75, t), 0, 0.35]);
+          [lerp(0.95, 0.80, t), 0, 0.95]);
       break;
     }
     case 'jewel_proof': {
       add('jeweler', { expr: 'stern', L: 'loupe', R: 'hold', prop: 'loupe',
                        talk: talkPulse(f, 188, 305), blink: blink(f, 7), lean: 0.05 },
-          [-0.85, 0, -0.85]);
+          [-0.85, 0, 0.30]);
       break;
     }
     case 'sf_street': {
@@ -355,7 +358,7 @@ export const actorsBaseAt = (f, T) => {
           [lerp(-3.2, 0.05, t), 0, lerp(2.10, 1.45, t)]);
       add('slack', { expr: 'smug', L: 'hang', R: 'hang', walk: walk + 1.5,
                      blink: blink(f, 13), yaw: -0.15 },
-          [lerp(-4.1, -0.95, t), 0, lerp(2.55, 1.85, t)]);
+          [lerp(-3.5, -0.95, t), 0, lerp(2.50, 1.85, t)]);
       break;
     }
     case 'duo': {
@@ -369,14 +372,14 @@ export const actorsBaseAt = (f, T) => {
     }
     case 'vault': {
       const t = smooth(ramp(f, 640, 730));
-      add('ralston', { expr: 'stern', L: 'reach', R: 'desk', lean: 0.04,
+      add('ralston', { expr: 'stern', L: 'reach', R: 'table', lean: 0.04,
                        blink: blink(f, 21), talk: talkPulse(f, 655, 745) },
-          [lerp(1.65, 0.85, t), 0, -1.35]);
-      add('arnold', { expr: 'smug', L: 'carry', R: 'desk', prop: 'sack', propSide: 'L',
+          [lerp(1.75, 0.90, t), 0, 0.30]);
+      add('arnold', { expr: 'smug', L: 'carry', R: 'table', prop: 'sack', propSide: 'L',
                       blink: blink(f, 3), lean: 0.03 },
-          [lerp(-1.20, -0.35, t), 0, -0.55]);
+          [lerp(-1.25, -0.40, t), 0, 0.55]);
       add('slack', { expr: 'blank', L: 'hang', R: 'hang', blink: blink(f, 13) },
-          [lerp(-2.30, -1.45, t), 0, -0.85]);
+          [lerp(-2.35, -1.50, t), 0, 0.20]);
       break;
     }
     case 'sack': {
@@ -386,61 +389,61 @@ export const actorsBaseAt = (f, T) => {
     case 'shrug': {
       add('arnold', { expr: 'blank', L: 'shrug', R: 'shrug', talk: talkPulse(f, 902, 955),
                       blink: blink(f, 3), headTilt: 0.05 },
-          [-0.55, 0, -1.35]);
+          [-0.55, 0, 0.40]);
       add('slack', { expr: 'blank', L: 'shrug', R: 'shrug',
                      blink: blink(f, 13), headTilt: -0.05 },
-          [0.75, 0, -1.55]);
+          [0.75, 0, 0.20]);
       add('ralston', { expr: 'curious', L: 'pointFwd', R: 'hang', blink: blink(f, 21), lean: 0.06 },
-          [2.10, 0, -0.35]);
+          [2.15, 0, 0.55]);
       break;
     }
     case 'whispers': {
       const l = talkPulse(f, 958, 1080);
       add('bankerA', { expr: 'nervous', L: 'cup', R: 'cup', talk: l, blink: blink(f, 5), lean: 0.09 },
-          [-1.30, 0, -0.60]);
+          [-1.35, 0, 0.45]);
       add('bankerB', { expr: 'nervous', L: 'cup', R: 'cup', talk: l * 0.6, blink: blink(f, 17), lean: 0.10 },
-          [-0.25, 0, -1.15]);
+          [-0.25, 0, 0.25]);
       add('bankerC', { expr: 'doubt', L: 'cup', R: 'hang', blink: blink(f, 27), lean: 0.06 },
-          [0.80, 0, -0.50]);
+          [0.85, 0, 0.50]);
       add('arnold', { expr: 'stern', L: 'cross', R: 'cross', blink: blink(f, 3) },
-          [2.35, 0, -1.75]);
+          [2.30, 0, 0.25]);
       break;
     }
     case 'laugh_desert': {
       const l = talkPulse(f, 1081, 1176);
       add('bankerA', { expr: 'laugh', L: 'pointFwd', R: 'handsUp', talk: l,
-                       blink: blink(f, 5), lean: 0.08 }, [0.55, 0, -0.60]);
+                       blink: blink(f, 5), lean: 0.08 }, [0.55, 0, 0.40]);
       add('bankerB', { expr: 'laugh', L: 'handsUp', R: 'handsUp', talk: l * 0.8,
-                       blink: blink(f, 17), lean: -0.05 }, [1.75, 0, -1.10]);
+                       blink: blink(f, 17), lean: -0.05 }, [1.75, 0, 0.25]);
       add('arnold', { expr: 'blank', L: 'cross', R: 'cross', blink: blink(f, 3) },
-          [-1.35, 0, -1.80]);
+          [-1.35, 0, 0.30]);
       add('slack', { expr: 'stern', L: 'hang', R: 'hang', blink: blink(f, 13) },
-          [-2.35, 0, -1.35]);
+          [-2.35, 0, 0.55]);
       break;
     }
     case 'laugh_garden': {
       const l = talkPulse(f, 1177, 1250);
       add('bankerA', { expr: 'laugh', L: 'hold', R: 'pointUp', prop: 'gold', talk: l,
-                       blink: blink(f, 5), lean: 0.10 }, [-0.45, 0, -0.65]);
+                       blink: blink(f, 5), lean: 0.10 }, [-0.45, 0, 0.45]);
       add('bankerC', { expr: 'laugh', L: 'handsUp', R: 'handsUp', talk: l * 0.7,
-                       blink: blink(f, 27), lean: -0.08 }, [-1.70, 0, -1.25]);
+                       blink: blink(f, 27), lean: -0.08 }, [-1.70, 0, 0.25]);
       add('slack', { expr: 'doubt', L: 'cross', R: 'cross', blink: blink(f, 13) },
-          [1.35, 0, -1.80]);
+          [1.35, 0, 0.30]);
       break;
     }
     case 'week_later': case 'spill': case 'sack':
       break; // pure prop inserts
     case 'to_jeweler': {
-      add('ralston', { expr: 'neutral', L: 'carry', R: 'desk',
-                       blink: blink(f, 21), lean: 0.04 }, [0.75, 0, -0.45], { s: 0.74 });
+      add('ralston', { expr: 'neutral', L: 'carry', R: 'table',
+                       blink: blink(f, 21), lean: 0.04 }, [0.80, 0, 0.30], { s: 0.74 });
       add('jeweler', { expr: 'curious', L: 'reach', R: 'hang', talk: talkPulse(f, 1470, 1579),
-                       blink: blink(f, 7), lean: 0.05 }, [-1.15, 0, -1.05], { s: 0.74 });
+                       blink: blink(f, 7), lean: 0.05 }, [-1.15, 0, 0.50], { s: 0.74 });
       break;
     }
     case 'genuine': {
       add('jeweler', { expr: 'stern', L: 'loupe', R: 'stamp', prop: 'loupe',
                        talk: talkPulse(f, 1580, 1633), blink: blink(f, 7), lean: 0.06 },
-          [-0.55, 0, -1.05], { s: 0.74 });
+          [-0.55, 0, 0.35], { s: 0.74 });
       break;
     }
     case 'news': {
@@ -454,38 +457,40 @@ export const actorsBaseAt = (f, T) => {
       break;
     }
     case 'negotiate': {
-      add('investorA', { expr: 'smug', L: 'desk', R: 'pointFwd', blink: blink(f, 5), lean: 0.05 },
-          [-2.30, 0, -1.55]);
-      add('investorB', { expr: 'curious', L: 'desk', R: 'desk', blink: blink(f, 15) },
-          [-0.90, 0, -1.95]);
-      add('arnold', { expr: 'smug', L: 'pointFwd', R: 'desk', talk: talkPulse(f, 1707, 1856),
-                      blink: blink(f, 3), lean: 0.04 }, [0.85, 0, -0.35]);
-      add('slack', { expr: 'smile', L: 'desk', R: 'desk', blink: blink(f, 13) },
-          [2.20, 0, -0.75]);
+      // investors sit ON the chairs behind the table, hands reaching onto it
+      add('investorA', { expr: 'smug', L: 'table', R: 'pointFwd', sit: true, blink: blink(f, 5), lean: 0.05 },
+          [-2.20, 0, -1.90]);
+      add('investorB', { expr: 'curious', L: 'table', R: 'table', sit: true, blink: blink(f, 15) },
+          [-0.80, 0, -1.90]);
+      add('arnold', { expr: 'smug', L: 'pointFwd', R: 'table', talk: talkPulse(f, 1707, 1856),
+                      blink: blink(f, 3), lean: 0.04 }, [0.85, 0, 0.45]);
+      add('slack', { expr: 'smile', L: 'table', R: 'table', blink: blink(f, 13) },
+          [2.20, 0, 0.40]);
       break;
     }
     case 'ny_valuation': case 'london_cost':
       break; // object inserts with price tags
     case 'refuse': {
       add('arnold', { expr: 'stern', L: 'cross', R: 'cross', talk: talkPulse(f, 2113, 2226),
-                      blink: blink(f, 3), lean: -0.04 }, [-0.85, 0, -0.35]);
+                      blink: blink(f, 3), lean: -0.04 }, [-0.85, 0, 0.45]);
       add('slack', { expr: 'smug', L: 'cross', R: 'cross', blink: blink(f, 13), lean: -0.03 },
-          [0.55, 0, -0.75]);
+          [0.55, 0, 0.30]);
       add('investorA', { expr: 'nervous', L: 'reach', R: 'hold', prop: 'check', talk: talkPulse(f, 2130, 2200),
-                         blink: blink(f, 5), lean: 0.08 }, [2.35, 0, -1.25]);
+                         blink: blink(f, 5), lean: 0.08 }, [2.90, 0, 0.45]);
       break;
     }
     case 'waiting': {
       const t = smooth(ramp(f, 2227, 2295));
       const walk = (f >= 2227 && f < 2295) ? f * 0.28 : 0;
       add('investorA', { expr: 'nervous', L: 'hang', R: 'handsUp', walk,
-                         blink: blink(f, 5), yaw: 0.2 }, [lerp(-2.6, -0.4, t), 0, 0.35]);
+                         blink: blink(f, 5), yaw: 0.2 }, [lerp(-2.8, -0.6, t), 0, 0.75]);
       add('investorB', { expr: 'frown', L: 'hang', R: 'hang', walk: walk + 1.7,
-                         blink: blink(f, 15), yaw: -0.15 }, [lerp(2.6, 0.65, t), 0, -0.25]);
-      add('arnold', { expr: 'smug', L: 'cross', R: 'cross', blink: blink(f, 3) },
-          [-0.20, 0, -2.30]);
-      add('slack', { expr: 'blank', L: 'cross', R: 'cross', blink: blink(f, 13) },
-          [1.05, 0, -2.55]);
+                         blink: blink(f, 15), yaw: -0.15 }, [lerp(2.8, 0.85, t), 0, 0.90]);
+      // Arnold & Slack sit on the two right-hand chairs (no standing inside chairs)
+      add('arnold', { expr: 'smug', L: 'cross', R: 'cross', sit: true, blink: blink(f, 3) },
+          [0.80, 0, -1.90]);
+      add('slack', { expr: 'blank', L: 'cross', R: 'cross', sit: true, blink: blink(f, 13) },
+          [2.20, 0, -1.90]);
       break;
     }
     case 'wallet_find': {
@@ -494,7 +499,7 @@ export const actorsBaseAt = (f, T) => {
       add('everyman', { expr: f > 2360 ? 'raised' : 'curious', L: 'hide', R: 'hide',
                         prop: f > 2345 ? 'wallet' : null, walk,
                         blink: blink(f, 31), lean: f > 2360 ? -0.08 : 0.04 },
-          [lerp(-2.10, 0.05, t), 0, 1.15]);
+          [lerp(-2.10, 0.05, t), 0, 1.35]);
       break;
     }
     case 'wallet_bid': {
@@ -516,21 +521,16 @@ export const actorsBaseAt = (f, T) => {
       if (f >= 2790) break; // pure check insert
       const t = smooth(ramp(f, 2680, 2790));
       add('arnold', { expr: 'grin', L: 'hold', R: 'wave', prop: 'check', wavePhase: 0.4,
-                      blink: blink(f, 3), lean: 0.04 }, [lerp(-1.35, -0.55, t), 0, -0.35]);
+                      blink: blink(f, 3), lean: 0.04 }, [lerp(-1.35, -0.55, t), 0, 0.45]);
       add('slack', { expr: 'smile', L: 'handsUp', R: 'handsUp', blink: blink(f, 13), lean: 0.02 },
-          [lerp(-2.35, -1.55, t), 0, -0.95]);
-      add('ralston', { expr: 'stern', L: 'desk', R: 'pointFwd', talk: talkPulse(f, 2680, 2800),
-                       blink: blink(f, 21) }, [1.75, 0, -1.35]);
+          [lerp(-2.35, -1.55, t), 0, 0.20]);
+      add('ralston', { expr: 'stern', L: 'table', R: 'pointFwd', talk: talkPulse(f, 2680, 2800),
+                       blink: blink(f, 21) }, [1.80, 0, 0.50]);
       break;
     }
-    case 'kentucky': {
-      const t = smooth(ramp(f, 2839, 2884));
-      add('arnold', { expr: 'smile', L: 'wave', R: 'hang', wavePhase: 0.2, blink: blink(f, 3) },
-          [lerp(1.20, 3.20, t), 0, 1.25]);
-      add('slack', { expr: 'smile', L: 'wave', R: 'hang', wavePhase: 1.4, blink: blink(f, 13) },
-          [lerp(0.30, 2.30, t), 0, 1.70]);
+    case 'kentucky':
+      // No standing/waving actors: both ride inside the departing coach (see main.js passengers).
       break;
-    }
     case 'geologist': {
       const t = smooth(ramp(f, 2885, 3049));
       const walk = (f >= 2885 && f < 2970) ? f * 0.27 : 0;
@@ -538,7 +538,7 @@ export const actorsBaseAt = (f, T) => {
                          prop: walk ? 'pick' : null, propSide: 'R', walk,
                          talk: talkPulse(f, 2980, 3049), blink: blink(f, 11),
                          lean: f > 2990 ? 0.12 : 0.03, yaw: -0.15 },
-          [lerp(-2.80, -0.25, t), 0, lerp(1.90, 0.35, t)]);
+          [lerp(-2.80, -0.25, t), 0, lerp(2.05, 1.05, t)]);
       break;
     }
     case 'knife_cracks': case 'cut_gem':
@@ -546,7 +546,7 @@ export const actorsBaseAt = (f, T) => {
     case 'not_nature': {
       add('geologist', { expr: 'shock', L: 'handsUp', R: 'hold', prop: 'gem',
                          talk: talkPulse(f, 3235, 3311), blink: blink(f, 11),
-                         lean: -0.06, headTilt: 0.05 }, [0.20, 0, 0.20]);
+                         lean: -0.06, headTilt: 0.05 }, [0.20, 0, 1.05]);
       break;
     }
     case 'final_table': case 'final_pull':
@@ -608,11 +608,12 @@ export const actorsAt = (f, T) => {
   if (F && (F.kx !== undefined && F.kx !== 1 || F.s !== undefined)) {
     const C = camAt(f), B = SET_BOUNDS[S.set];
     for (const a of list) {
-      if (F.kx !== undefined && F.kx !== 1) {
+      if (F.kx !== undefined && F.kx !== 1 && !a.sit) {
         const dz = (C.look[2] - C.pos[2]) || 1e-6;
         const t = (a.z - C.pos[2]) / dz;
         const cx = C.pos[0] + (C.look[0] - C.pos[0]) * t;
-        a.x = clamp(cx + (a.x - cx) * F.kx, B.x[0], B.x[1]);
+        const hw = 0.55 * (a.s || 1);
+        a.x = clamp(cx + (a.x - cx) * F.kx, B.x[0] + hw, B.x[1] - hw);
       }
       if (F.s !== undefined) a.s = F.s;
     }

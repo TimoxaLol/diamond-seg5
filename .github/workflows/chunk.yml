@@ -31,5 +31,8 @@ jobs:
         if: ${{ inputs.frames == '' }}
         with: { name: '${{ inputs.job }}', path: chunk.mp4, retention-days: 2 }
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.frames == '' }}
+        with: { name: '${{ inputs.job }}-collisions', path: collisions.log, if-no-files-found: ignore, retention-days: 2 }
+      - uses: actions/upload-artifact@v4
         if: ${{ inputs.frames != '' }}
         with: { name: '${{ inputs.job }}', path: frames/*.jpg, retention-days: 2 }

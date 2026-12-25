@@ -50,6 +50,7 @@ const shade = (hex, k) => {
 const POSES = {
   hang:     (s) => [s * 0.25, 0.43],
   desk:     (s) => [s * 0.21, 0.58],
+  table:    (s) => [s * 0.26, 0.80],
   hold:     (s) => [s * 0.22, 0.72],
   pointUp:  (s) => [s * 0.38, 1.04],
   pointFwd: (s) => [s * 0.45, 0.76],
@@ -152,7 +153,8 @@ export function drawCast(g, who, o = {}, f = 0) {
   const breathe = Math.sin(f / 15) * 0.012;
   const bonk = clamp(o.bonk || 0, 0, 1);
   const sq = (o.squash ?? 1) * (1 + breathe + stepBob) * (1 - 0.07 * bonk);
-  const hip = (o.hip ?? HIP) + stepBob;
+  const sit = !!o.sit;
+  const hip = sit ? 0.44 : (o.hip ?? HIP) + stepBob;
   const lean = (o.lean ?? 0) + (walk ? Math.sin(walk) * 0.045 : 0) + Math.sin(f / 23) * 0.008;
   const tilt = (o.tilt ?? 0) + (E.shake ? Math.sin(f * 0.9) * 0.03 : 0) + (walk ? Math.sin(walk) * 0.035 : 0);
   const lookX = o.look ?? 0;
@@ -177,17 +179,25 @@ export function drawCast(g, who, o = {}, f = 0) {
 
   const bh = H * sq, bw = W / Math.sqrt(sq);
 
-  // legs with alternating walk cycle
+  // legs: seated (thighs on chair seat, shins down) or standing / walking
   const feet = [];
   for (const s of [1, -1]) {
-    const ph = walk ? walk + (s > 0 ? 0 : Math.PI) : 0;
-    const swing = walk ? Math.sin(ph) * 0.085 : 0;
-    const lift = walk ? Math.max(0, Math.cos(ph)) * 0.048 : 0;
-    const foot = [s * W * 0.2 + swing, 0.022 + lift];
-    feet.push(foot);
-    limb(B(s * W * 0.2, 0.04), foot, s * 0.05);
+    if (sit) {
+      const knee = [s * W * 0.22 + 0.06, hip - 0.02];
+      const foot = [s * W * 0.22 + 0.08, 0.022];
+      feet.push(foot);
+      limb(B(s * W * 0.2, hip), knee, -0.04);
+      limb(knee, foot, 0.03);
+    } else {
+      const ph = walk ? walk + (s > 0 ? 0 : Math.PI) : 0;
+      const swing = walk ? Math.sin(ph) * 0.085 : 0;
+      const lift = walk ? Math.max(0, Math.cos(ph)) * 0.048 : 0;
+      const foot = [s * W * 0.2 + swing, 0.022 + lift];
+      feet.push(foot);
+      limb(B(s * W * 0.2, 0.04), foot, s * 0.05);
+    }
     g.fillStyle = '#3a2c22'; g.beginPath();
-    g.ellipse(X(foot[0] + 0.018), Y(foot[1]), 0.058 * PP, 0.028 * PP, 0, 0, 7); g.fill();
+    g.ellipse(X(feet[feet.length - 1][0] + 0.018), Y(feet[feet.length - 1][1]), 0.058 * PP, 0.028 * PP, 0, 0, 7); g.fill();
     stroke(0.010); g.stroke();
   }
 
@@ -243,9 +253,21 @@ export function drawCast(g, who, o = {}, f = 0) {
   const top = B(0, bh + R0 * 0.78);
   // held prop anchored to a hand
   const pk = o.prop || null;
-  const propHand = o.propSide === 'R' ? hB : hF;
+  const right = o.propSide === 'R';
+  const propHand = right ? hB : hF;
   if (pk === 'loupe') propDraw(g, pk, X(top[0]) + 40, Y(top[1]) + 24, f);
-  else if (pk) propDraw(g, pk, X(propHand[0]) + (o.propSide === 'R' ? 26 : -26), Y(propHand[1]) - 34, f);
+  else if (pk) {
+    // Anchor the prop directly to the gripping hand (no floating paper/cheque).
+    const dx = pk === 'check' ? (right ? 62 : -62) : (right ? 28 : -28);
+    const dy = pk === 'check' ? 22 : -24;
+    const px = X(propHand[0]) + dx, py = Y(propHand[1]) + dy;
+    if (pk === 'check') {
+      // visible grip line from hand to the corner of the cheque
+      g.strokeStyle = INK; g.lineWidth = 5; g.beginPath();
+      g.moveTo(X(propHand[0]), Y(propHand[1])); g.lineTo(px, py - 20); g.stroke();
+    }
+    propDraw(g, pk, px, py, f);
+  }
   const hr = R0 * (1 + 0.14 * bonk);
   const shk = E.shake ? Math.sin(f * 0.85) * 0.008 : 0;
   g.save();

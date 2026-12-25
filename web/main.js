@@ -15,6 +15,7 @@ const camera = new THREE.PerspectiveCamera(46, W / H, 0.06, 400);
 const rx = (a) => a * Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const smooth = (t) => { t = clamp(t); return t * t * t * (t * (t * 6 - 15) + 10); };
+const lerp = (a, b, t) => a + (b - a) * t;
 
 // ---------- toon materials ----------
 const grad = (() => { const d = new Uint8Array([90, 90, 90, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 2, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
@@ -75,7 +76,7 @@ const M = {
   blueBox: toon({ color: '#2f7bc0' }),
   glass: new THREE.MeshBasicMaterial({ color: '#d9eef8', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
   bulb: new THREE.MeshBasicMaterial({ color: '#fff0c2' }),
-  glint: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+  sackInside: new THREE.MeshBasicMaterial({ color: '#140d0b', side: THREE.BackSide }),
   windowDark: toon({ color: '#3a4d64' }),
   leather: toon({ color: '#6d3f28' }),
 };
@@ -120,12 +121,7 @@ const gemMesh = (mat, r = 0.06, h = 0.09, parent = scene, rough = false) => {
   parent.add(g);
   return g;
 };
-const sparkle = (x, y, z, s, parent) => {
-  const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
-  const p1 = plane(s, s * 0.14, M.glint, 0, 0, 0, g, { ndSkip: true });
-  const p2 = plane(s * 0.14, s, M.glint, 0, 0, 0.001, g, { ndSkip: true });
-  g.userData.ndSkip = true; return g;
-};
+// No cross-shaped glints above stones — the faceted gems carry their own highlights.
 
 // ---------- sky & lights ----------
 const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, sunSize: { value: 0 } };
@@ -250,42 +246,68 @@ const bank = new THREE.Group(); scene.add(bank);
   add(new THREE.CylinderGeometry(0.006, 0.006, 0.23, 6), M.darkWood, 1.00, 1.08, -0.44, bank).rotation.z = 0.35;
   add(new THREE.CylinderGeometry(0.055, 0.05, 0.11, 12), M.white, -1.05, 0.98, -0.42, bank);
 
-  // burlap sack on table (closed → opens → tips) with animated mouth/rope
-  const sack = new THREE.Group(); sack.position.set(-0.10, 0.94, -0.95); bank.add(sack);
-  const sackBody = add(new THREE.SphereGeometry(0.30, 16, 14), M.burlap, 0, 0.26, 0, sack);
-  sackBody.scale.set(1.0, 1.12, 0.88);
-  const neck = add(new THREE.CylinderGeometry(0.11, 0.16, 0.18, 14, 1, true), M.burlap, 0, 0.58, 0, sack);
-  add(new THREE.TorusGeometry(0.12, 0.024, 8, 16), M.leather, 0, 0.53, 0, sack).rotation.x = Math.PI / 2;
-  const rope = add(new THREE.TorusGeometry(0.125, 0.016, 8, 16), M.sandStone, 0, 0.56, 0, sack);
+  // burlap sack on table: tied → rope unties & mouth flares open (black interior) → tips & pours rubies
+  const sack = new THREE.Group(); sack.position.set(-0.37, 0.941, -0.96); bank.add(sack);
+  const sackBody = add(new THREE.SphereGeometry(0.29, 18, 14), M.burlap, 0, 0.30, 0, sack);
+  sackBody.scale.set(1.0, 1.06, 0.88);
+  const neck = add(new THREE.CylinderGeometry(0.125, 0.165, 0.19, 16, 1, true), M.burlap, 0, 0.64, 0, sack);
+  // dark lining + black bottom of the open mouth
+  const lining = add(new THREE.CylinderGeometry(0.122, 0.095, 0.19, 16, 1, true), M.sackInside, 0, 0.64, 0, sack, { cast: false });
+  lining.userData.ndSkip = true;
+  const mouthDark = add(new THREE.CircleGeometry(0.122, 16), M.crack, 0, 0.585, 0, sack, { cast: false });
+  mouthDark.rotation.x = -Math.PI / 2; mouthDark.userData.ndSkip = true;
+  add(new THREE.TorusGeometry(0.13, 0.022, 8, 18), M.leather, 0, 0.555, 0, sack).rotation.x = Math.PI / 2;
+  const rope = add(new THREE.TorusGeometry(0.14, 0.018, 8, 18), M.sandStone, 0, 0.585, 0, sack);
   rope.rotation.x = Math.PI / 2;
-  const knot = add(new THREE.SphereGeometry(0.035,8,8), M.sandStone, 0.12, 0.58, 0, sack);
-  // rough grey diamonds visible near sack mouth
+  const knot = add(new THREE.SphereGeometry(0.038, 8, 8), M.sandStone, 0.14, 0.59, 0, sack);
+  // rough grey diamonds inside the mouth
   const roughG = new THREE.Group(); sack.add(roughG);
   const rr = P.rng(91);
   for (let i = 0; i < 14; i++) {
-    const g = gemMesh(M.rough, 0.035 + rr() * 0.028, 0.05 + rr() * 0.05, roughG, true);
-    g.position.set((rr() - .5) * 0.18, 0.62 + rr() * 0.06, (rr() - .5) * 0.16);
+    const g = gemMesh(M.rough, 0.032 + rr() * 0.024, 0.045 + rr() * 0.04, roughG, true);
+    const a = rr() * 6.28, rad = rr() * 0.095;
+    g.position.set(Math.cos(a) * rad, 0.62 + rr() * 0.055, Math.sin(a) * rad);
     g.rotation.set(rr() * 3, rr() * 3, rr() * 3);
   }
-  sack.userData.neck = neck; sack.userData.knot = knot;
-  // spilled gem pile (diamonds, rubies, sapphires, emeralds)
-  const pile = new THREE.Group(); pile.position.set(0.05, 0.945, -0.90); bank.add(pile);
-  const gr = P.rng(101), gemMats = [M.diamond, M.diamond, M.diamond, M.ruby, M.ruby, M.sapphire, M.sapphire, M.emerald];
-  const glints = [];
-  for (let i = 0; i < 46; i++) {
-    const r = 0.05 + Math.sqrt(gr()) * 0.62, a = gr() * 6.28;
-    const mat = gemMats[(gr() * gemMats.length) | 0], sz = 0.035 + gr() * 0.045;
-    const g = gemMesh(mat, sz, sz * 1.5, pile, false);
-    g.position.set(Math.cos(a) * r, 0.03 + gr() * 0.045, Math.sin(a) * r * 0.52);
+  sack.userData = { neck, lining, mouthDark, knot, roughG };
+  // spilled gem pile clear of the sack base (revealed gem by gem)
+  const pile = new THREE.Group(); pile.position.set(0.42, 0.941, -0.96); bank.add(pile);
+  const gr = P.rng(101), gemMats = [M.ruby, M.ruby, M.ruby, M.diamond, M.ruby, M.sapphire, M.emerald, M.ruby];
+  const pileGems = [];
+  for (let i = 0; i < 44; i++) {
+    const r = 0.03 + Math.sqrt(gr()) * 0.32, a = gr() * 6.28;
+    const mat = gemMats[(gr() * gemMats.length) | 0], sz = 0.032 + gr() * 0.038;
+    const g = gemMesh(mat, sz, sz * 1.45, pile, false);
+    g.position.set(Math.cos(a) * r, 0.025 + gr() * 0.045, Math.sin(a) * r * 0.55);
     g.rotation.set((gr() - .5) * 0.3, gr() * 6.28, (gr() - .5) * 0.3);
-    if (i % 6 === 0) glints.push(sparkle(g.position.x, g.position.y + 0.09, g.position.z, 0.14 + gr() * 0.08, pile));
+    pileGems.push(g);
   }
-  // bank check + release document
-  add(tbox(0.62, 0.006, 0.30, 0.4), [M.cream, M.cream, M.check, M.cream, M.cream, M.cream], 0.05, 0.946, -0.90, bank, { cast: false });
-  add(tbox(0.34, 0.006, 0.44, 0.4), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], 0.85, 0.946, -0.88, bank, { cast: false });
+  // animated rubies falling out of the tipped sack mouth onto the pile
+  const pour = new THREE.Group(); bank.add(pour);
+  const pourGems = [], pr = P.rng(207);
+  const mouthAt = (fl) => {
+    const t = smooth(clamp((fl - 1318) / 60)), a = t * 1.25;
+    return [-0.37 + t * 0.35 + Math.sin(a) * 0.68,
+            0.941 + t * 0.08 + Math.cos(a) * 0.68,
+            -0.96 + t * 0.05];
+  };
+  for (let i = 0; i < 30; i++) {
+    const t0 = 1320 + i * 2.2, dur = 24 + (i % 5) * 2;
+    const sz = 0.036 + pr() * 0.032;
+    const g = gemMesh(i % 5 === 0 ? M.diamond : M.ruby, sz, sz * 1.5, pour, false);
+    const a = pr() * 6.28, rad = Math.sqrt(pr()) * 0.30;
+    const dst = [0.42 + Math.cos(a) * rad, 0.970 + pr() * 0.045, -0.96 + Math.sin(a) * rad * 0.55];
+    const src = mouthAt(t0);
+    g.rotation.set(pr() * 6, pr() * 6, pr() * 6);
+    g.userData.anim = { t0, dur, src, dst, spin: (pr() - .5) * 0.4 };
+    pourGems.push(g);
+  }
+  // bank check + release document (each flush on its own surface, no overlapping props)
+  add(tbox(0.48, 0.006, 0.22, 0.4), [M.cream, M.cream, M.check, M.cream, M.cream, M.cream], -0.35, 0.934, -0.40, bank, { cast: false });
+  add(tbox(0.34, 0.006, 0.44, 0.4), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], -1.00, 0.933, -0.80, bank, { cast: false });
   // single cut diamond for final still-life
   const finalGem = gemMesh(M.diamond, 0.105, 0.16, bank, false);
-  finalGem.position.set(-0.36, 1.02, -0.86);
+  finalGem.position.set(0.15, 1.01, -1.18);
 
   // bank furniture: shelves, chairs, teller counter, coat rack
   const shelf = new THREE.Group(); shelf.position.set(4.25, 0, -1.6); shelf.rotation.y = -Math.PI / 2; bank.add(shelf);
@@ -299,7 +321,9 @@ const bank = new THREE.Group(); scene.add(bank);
   // gold nugget / garden cabbage gag
   const gag = add(new THREE.DodecahedronGeometry(0.13, 0), M.gold, 1.35, 1.06, -0.75, bank);
   gag.userData.isGag = true;
-  bank.userData = { sack, rope, roughG, pile, glints, doorPivot, check: bank.children.find(o => o.geometry && o.geometry.type === 'BoxGeometry' && Math.abs(o.position.x - 0.05) < 0.01 && Math.abs(o.position.y - 0.946) < 0.01), finalGem, gag };
+  bank.userData = { sack, rope, roughG, pile, pileGems, pour, pourGems, doorPivot,
+    check: bank.children.find(o => o.geometry && o.geometry.type === 'BoxGeometry' && Math.abs(o.position.x + 0.35) < 0.01 && Math.abs(o.position.y - 0.934) < 0.01),
+    finalGem, gag };
 }
 
 // ---------- SET: JEWELLER (also NY valuation / London cost) ----------
@@ -338,28 +362,29 @@ const jeweler = new THREE.Group(); scene.add(jeweler);
   add(tbox(0.60, 0.03, 0.44, 0.5), M.velvetRed, 0.18, 0.95, -0.82, jeweler);
   const heroGem = gemMesh(M.diamond, 0.12, 0.18, jeweler);
   heroGem.position.set(0.18, 1.06, -0.82);
-  const hSpark = sparkle(0.18, 1.18, -0.82, 0.26, jeweler);
-  // brass balance scale
+  // brass balance scale with animated beam
   const sc = new THREE.Group(); sc.position.set(1.25, 0.94, -1.05); jeweler.add(sc);
   add(new THREE.CylinderGeometry(0.10, 0.13, 0.04, 14), M.brass, 0, 0.02, 0, sc);
   add(new THREE.CylinderGeometry(0.018, 0.018, 0.46, 8), M.brass, 0, 0.25, 0, sc);
-  add(box(0.52, 0.02, 0.02), M.brass, 0, 0.48, 0, sc);
+  const beam = new THREE.Group(); beam.position.set(0, 0.48, 0); sc.add(beam);
+  add(box(0.52, 0.02, 0.02), M.brass, 0, 0, 0, beam);
   for (const s of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 6), M.brass, s * 0.24, 0.36, 0, sc);
-    add(new THREE.CylinderGeometry(0.10, 0.07, 0.025, 14), M.brass, s * 0.24, 0.24, 0, sc);
+    add(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 6), M.brass, s * 0.24, -0.12, 0, beam);
+    add(new THREE.CylinderGeometry(0.10, 0.07, 0.025, 14), M.brass, s * 0.24, -0.24, 0, beam);
   }
-  // loupe, authenticity certificate, price plaques
+  sc.userData.beam = beam;
+  // loupe, authenticity certificate, price plaques (all flush with the workbench top 0.93)
   const loupe = new THREE.Group(); loupe.position.set(-0.88, 0.95, -0.62); jeweler.add(loupe);
   add(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.brass, 0, 0, 0, loupe).rotation.x = Math.PI / 2;
   add(new THREE.CylinderGeometry(0.01,0.008,0.16,8), M.walnut, 0.09, -0.08, 0, loupe).rotation.z = -0.6;
   add(new THREE.CylinderGeometry(0.052,0.052,0.01,14), M.glass, 0,0,0,loupe).rotation.x = Math.PI/2;
-  const note = add(tbox(0.42, 0.006, 0.55, 0.5), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], -0.95, 0.95, -0.98, jeweler, { cast: false });
-  const pNY = add(tbox(0.66, 0.02, 0.28, 0.4), [M.brass, M.brass, M.priceNY, M.brass, M.brass, M.brass], 0.18, 1.14, -1.32, jeweler);
-  const pLDN = add(tbox(0.58, 0.02, 0.24, 0.4), [M.darkWood, M.darkWood, M.priceLDN, M.darkWood, M.darkWood, M.darkWood], -0.58, 1.05, -0.55, jeweler);
+  const note = add(tbox(0.42, 0.006, 0.55, 0.5), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], -0.95, 0.945, -0.98, jeweler, { cast: false });
+  const pNY = add(tbox(0.66, 0.02, 0.28, 0.4), [M.brass, M.brass, M.priceNY, M.brass, M.brass, M.brass], 0.18, 0.945, -1.32, jeweler);
+  const pLDN = add(tbox(0.58, 0.02, 0.24, 0.4), [M.darkWood, M.darkWood, M.priceLDN, M.darkWood, M.darkWood, M.darkWood], -0.58, 0.945, -0.55, jeweler);
   // cheap paper bag for London purchase
-  const bag = add(tbox(0.22, 0.30, 0.16, 0.3), M.burlap, -1.02, 1.10, -0.58, jeweler);
+  const bag = add(tbox(0.22, 0.30, 0.16, 0.3), M.burlap, -1.02, 1.08, -0.58, jeweler);
   plant(jeweler, -3.4, 2.25, 0.8);
-  jeweler.userData = { heroGem, hSpark, note, pNY, pLDN, bag, loupe };
+  jeweler.userData = { heroGem, note, pNY, pLDN, bag, loupe, scale: sc };
 }
 
 // ---------- SET: HALL (investors) ----------
@@ -394,7 +419,7 @@ const hall = new THREE.Group(); scene.add(hall);
   }
   // charter / company document + check
   const charter = add(tbox(0.84, 0.007, 0.60, 0.5), [M.cream, M.cream, M.charter, M.cream, M.cream, M.cream], 0.0, 0.945, -0.78, hall, { cast: false });
-  const check = add(tbox(0.66, 0.007, 0.32, 0.4), [M.cream, M.cream, M.check, M.cream, M.cream, M.cream], 0.0, 0.955, -0.35, hall, { cast: false });
+  const check = add(tbox(0.66, 0.007, 0.32, 0.4), [M.cream, M.cream, M.check, M.cream, M.cream, M.cream], 0.0, 0.944, -0.35, hall, { cast: false });
   // chairs around table
   for (const x of [-2.2, -0.8, 0.8, 2.2]) {
     const ch = new THREE.Group(); ch.position.set(x, 0, -1.95); hall.add(ch);
@@ -408,13 +433,13 @@ const hall = new THREE.Group(); scene.add(hall);
 // ---------- SET: STREET (San Francisco 1871) ----------
 const street = new THREE.Group(); scene.add(street);
 {
-  add(tbox(28, 0.10, 2.6, 1.6), M.sidewalk, 0, -0.05, 2.30, street, { cast: false });
-  add(box(28, 0.14, 0.16), M.cream, 0, 0.01, 3.60, street);
-  add(tbox(34, 0.06, 14, 2), M.asphalt, 0, -0.08, 10.6, street, { cast: false });
-  for (let x = -14; x <= 14; x += 3.2) add(box(1.5, 0.015, 0.10), M.white, x, -0.04, 10.6, street, { cast: false });
-  // solid street backing to avoid sky "holes" behind buildings
-  add(tbox(34, 8.5, 1.2, 2.0), M.brick2, 0, 4.25, -3.0, street, { cast: false });
-  add(tbox(34, 0.2, 6.0, 2.0), M.sidewalk, 0, -0.10, -0.2, street, { cast: false });
+  // One continuous boardwalk slab (no coplanar overlapping sidewalk planes)
+  add(tbox(34, 0.10, 6.6, 1.6), M.sidewalk, 0, -0.05, 0.0, street, { cast: false });
+  add(box(34, 0.14, 0.16), M.cream, 0, 0.01, 3.34, street);
+  add(tbox(34, 0.06, 14, 2), M.asphalt, 0, -0.08, 10.34, street, { cast: false });
+  for (let x = -14; x <= 14; x += 3.2) add(box(1.5, 0.015, 0.10), M.white, x, -0.04, 10.34, street, { cast: false });
+  // solid street backing well behind the facades (no sky holes, no intersecting walls)
+  add(tbox(34, 9.5, 0.5, 2.0), M.brick2, 0, 4.75, -3.55, street, { cast: false });
 
   // bank facade at z = -1.8 (actors stay z >= 0.0)
   add(tbox(7.2, 4.6, 1.1, 1.8), M.stone, 0, 2.30, -1.95, street);
@@ -424,34 +449,34 @@ const street = new THREE.Group(); scene.add(street);
   pedShape.moveTo(-3.8, 0); pedShape.lineTo(3.8, 0); pedShape.lineTo(0, 1.35); pedShape.closePath();
   const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 0.55, bevelEnabled: false });
   const ped = add(pedGeo, M.stone2, 0, 4.75, -2.22, street);
-  add(box(4.8, 0.85, 0.18), M.darkWood, 0, 4.10, -1.35, street);
-  plane(4.6, 0.72, M.bankSign, 0, 4.10, -1.25, street);
+  add(box(4.8, 0.85, 0.18), M.darkWood, 0, 4.10, -1.30, street);
+  plane(4.6, 0.72, M.bankSign, 0, 4.10, -1.20, street);
   // steps
   add(box(3.2, 0.18, 0.9), M.stone2, 0, 0.09, -1.05, street);
   add(box(2.8, 0.18, 0.55), M.stone2, 0, 0.27, -0.95, street);
-  for (const x of [-2.7, -1.35, 1.35, 2.7]) {
-    add(new THREE.CylinderGeometry(0.22, 0.25, 3.3, 14), M.cream, x, 1.92, -1.25, street);
-    add(box(0.60, 0.18, 0.60), M.trim, x, 3.62, -1.25, street);
-    add(box(0.60, 0.18, 0.60), M.trim, x, 0.45, -1.25, street);
+  for (const x of [-2.85, -1.20, 1.20, 2.85]) {
+    add(new THREE.CylinderGeometry(0.20, 0.22, 3.3, 14), M.cream, x, 1.92, -1.25, street);
+    add(box(0.54, 0.16, 0.54), M.trim, x, 3.62, -1.25, street);
+    add(box(0.54, 0.16, 0.54), M.trim, x, 0.45, -1.25, street);
   }
   for (const x of [-2.02, 2.02]) {
-    add(box(0.92, 1.75, 0.10), M.windowDark, x, 1.85, -1.35, street);
-    add(box(0.08, 1.85, 0.16), M.darkWood, x, 1.85, -1.30, street);
-    add(box(0.98, 0.08, 0.16), M.darkWood, x, 1.85, -1.30, street);
+    add(box(0.92, 1.75, 0.10), M.windowDark, x, 1.85, -1.32, street);
+    add(box(0.08, 1.85, 0.16), M.darkWood, x, 1.85, -1.27, street);
+    add(box(0.98, 0.08, 0.16), M.darkWood, x, 1.85, -1.27, street);
   }
-  add(box(1.35, 2.35, 0.12), M.darkWood, 0, 1.18, -1.32, street);
-  add(new THREE.SphereGeometry(0.055, 8, 6), M.brass, 0.45, 1.20, -1.22, street);
+  add(box(1.35, 2.35, 0.12), M.darkWood, 0, 1.18, -1.30, street);
+  add(new THREE.SphereGeometry(0.055, 8, 6), M.brass, 0.45, 1.20, -1.20, street);
 
-  // neighbouring wooden shops (pushed back, solid bases)
+  // neighbouring wooden shops: plinth below body, roof above body, window and door side by side
   const shop = (x, w, h, signMat) => {
-    add(tbox(w, h, 2.8, 1.8), x < 0 ? M.brick : M.cream, x, h / 2, -0.9, street);
-    add(box(w + 0.2, 0.35, 3.0), M.trim, x, 0.18, -0.9, street);
-    const rf = add(new THREE.ConeGeometry(w * 0.82, 1.1, 4), M.roof, x, h + 0.5, -0.9, street);
+    add(box(w + 0.16, 0.20, 2.92), M.trim, x, 0.10, -0.9, street);
+    add(tbox(w, h - 0.20, 2.8, 1.8), x < 0 ? M.brick : M.cream, x, 0.20 + (h - 0.20) / 2, -0.9, street);
+    const rf = add(new THREE.ConeGeometry(w * 0.82, 1.1, 4), M.roof, x, h + 0.57, -0.9, street);
     rf.rotation.y = Math.PI / 4; rf.scale.set(1.2, 1, 0.9);
     add(box(w * 0.86, 0.68, 0.10), M.darkWood, x, 2.55, 0.55, street);
     plane(w * 0.80, 0.56, signMat, x, 2.55, 0.61, street);
-    add(box(w * 0.72, 1.10, 0.10), M.windowDark, x, 1.45, 0.55, street);
-    add(box(0.85, 1.95, 0.10), M.darkWood, x + w * 0.18, 1.0, 0.55, street);
+    add(box(w * 0.44, 1.10, 0.10), M.windowDark, x - w * 0.22, 1.45, 0.55, street);
+    add(box(0.80, 1.95, 0.10), M.darkWood, x + w * 0.26, 1.18, 0.55, street);
   };
   shop(-6.4, 4.6, 3.8, M.jewelSign);
   shop(6.4, 4.6, 4.0, texM(P.woodSign('ТОРГОВЫЙ ДОМ', '#3a2a1e', '#efe0b8'), 1, 1));
@@ -509,7 +534,6 @@ const desert = new THREE.Group(); scene.add(desert);
     add(box(0.028, 0.02, len), M.crack, x, 0.50, z, cracks).rotation.y = rot;
     const g = gemMesh(M.diamond, 0.055, 0.08, cracks);
     g.position.set(x + 0.03, 0.53, z);
-    const sp = sparkle(x + 0.03, 0.62, z, 0.14, cracks);
   }
   // knife beside the cracks
   const knife = new THREE.Group(); knife.position.set(0.62, 0.51, -0.45); knife.rotation.y = -0.45; desert.add(knife);
@@ -518,7 +542,6 @@ const desert = new THREE.Group(); scene.add(desert);
   // single brilliant cut diamond for cut_gem beat
   const cutGem = gemMesh(M.diamond, 0.13, 0.20, desert);
   cutGem.position.set(0.08, 0.57, -0.68);
-  const cutSpark = sparkle(0.08, 0.72, -0.68, 0.34, desert);
   // empty "mine" hole + wooden sign (hook)
   add(new THREE.TorusGeometry(0.38, 0.07, 6, 18), M.sandStone, 0.62, 0.015, -1.35, desert).rotation.x = Math.PI / 2;
   add(new THREE.CylinderGeometry(0.36, 0.30, 0.02, 18), M.crack, 0.62, 0.01, -1.35, desert, { cast: false });
@@ -595,7 +618,32 @@ const desert = new THREE.Group(); scene.add(desert);
     for (let k=0;k<6;k++){ const sp=add(box(0.04,(r-0.08)*2,0.04), M.darkWood, 0,0,0,wg); sp.rotation.z = k*Math.PI/6; }
     wheels.push(wg);
   }
-  desert.userData = { cracks, cutGem, cutSpark, knife, wagon, coach, wheels };
+  // Two doodle passengers ride INSIDE the departing coach (no waving outside).
+  const passengers = [];
+  const passDraw = (who) => (g) => {
+    const C = { arnold: { hat: '#8b6743', hair: '#3b2a1e', skin: '#f5f1ea' },
+                slack:  { hat: '#3c3834', hair: '#4a3425', skin: '#f5f1ea' } }[who];
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 256, 256);
+    g.fillStyle = C.skin; g.strokeStyle = '#2a1d1a'; g.lineWidth = 9;
+    g.beginPath(); g.arc(128, 148, 66, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = C.hat;
+    g.beginPath(); g.ellipse(128, 92, 92, 16, 0, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(76, 90); g.quadraticCurveTo(80, 20, 128, 24); g.quadraticCurveTo(176, 20, 180, 90);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#2a1d1a';
+    for (const x of [106, 150]) { g.beginPath(); g.ellipse(x, 148, 7, 10, 0, 0, 7); g.fill(); }
+    g.beginPath(); g.moveTo(112, 182); g.quadraticCurveTo(128, 192, 144, 182); g.stroke();
+  };
+  for (const [who, x] of [['arnold', -0.18], ['slack', 0.28]]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const g = cv.getContext('2d'); passDraw(who)(g);
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, fog: true });
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), pm);
+    ph.position.set(x, 1.05, 0.575); ph.userData.nd = cardNd(tx); ph.userData.ndSkip = false;
+    ph.castShadow = false; coach.add(ph); passengers.push(ph);
+  }
+  desert.userData = { cracks, cutGem, knife, wagon, coach, wheels, passengers };
 }
 
 // ---------- cards ----------
@@ -725,6 +773,75 @@ function placeSun(L, focus) {
   const ext = L.shadowExt || 10, sc = sun.shadow.camera;
   sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 120; sc.updateProjectionMatrix();
 }
+// ---------- runtime collision contract ----------
+// Mirrors check_collisions.mjs. Every touch is recorded as
+// "object Person_N(who) Touched <модель>" and emitted to the render log.
+const COL_CHAIRS = [-2.2, -0.8, 0.8, 2.2];
+const BOX = (x0, x1, z0, z1, name) => ({ x0, x1, z0, z1, name });
+const STATIC_COLLIDERS = {
+  bank: [
+    BOX(-1.73, 1.73, -1.53, -0.27, 'стол'),
+    BOX(-4.55, -2.95, -2.06, -1.44, 'шкаф'),
+    BOX(4.05, 4.45, -2.47, -0.73, 'стеллаж'),
+    BOX(-4.25, -3.55, 2.30, 3.00, 'растение'),
+    BOX(3.60, 4.30, 2.40, 3.10, 'растение'),
+  ],
+  final: [],
+  jeweler: [
+    BOX(-1.53, 1.53, -1.46, -0.34, 'верстак'),
+    BOX(-3.46, -1.94, -3.12, -2.68, 'витрина'),
+    BOX(1.94, 3.46, -3.12, -2.68, 'витрина'),
+    BOX(-3.75, -3.05, 1.90, 2.60, 'растение'),
+  ],
+  hall: [
+    BOX(-2.34, 2.34, -1.64, 0.04, 'стол'),
+    BOX(-0.52, 0.52, -4.16, -3.90, 'часы'),
+  ],
+  street: [
+    BOX(-3.60, 3.60, -2.55, -1.30, 'фасад банка'),
+    BOX(-1.60, 1.60, -1.52, -0.65, 'ступени'),
+    ...[-2.85, -1.20, 1.20, 2.85].map((x) => BOX(x - 0.25, x + 0.25, -1.50, -1.00, 'колонна')),
+    BOX(-8.75, -4.05, 0.45, 0.65, 'фасад магазина'),
+    BOX(4.05, 8.75, 0.45, 0.65, 'фасад магазина'),
+    BOX(0.01, 0.29, 1.85, 2.05, 'кошелёк'),
+  ],
+  desert: [
+    BOX(-1.16, 1.16, -1.57, 0.07, 'камень'),
+    BOX(0.24, 1.00, -1.73, -0.97, 'яма'),
+    BOX(-1.94, -1.76, -1.84, -1.66, 'вывеска'),
+  ],
+};
+const collisionStats = new Map();
+window.collisionStats = collisionStats;
+window.getCollisionReport = () => [...collisionStats.entries()].map(([msg, v]) => `${msg} @frame ${v.first} (${v.frames} frames)`);
+function checkActorCollisions(f, list, W_) {
+  const cols = [...(STATIC_COLLIDERS[W_.set] || [])];
+  if (W_.set === 'bank') cols.push(W_.vaultOpen > 0.15
+    ? BOX(0.35, 2.25, -3.30, -1.45, 'дверь сейфа')
+    : BOX(1.45, 3.65, -3.55, -3.20, 'дверь сейфа'));
+  if (W_.set === 'hall') for (const x of COL_CHAIRS) cols.push(BOX(x - 0.26, x + 0.26, -2.22, -1.68, 'стул'));
+  const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
+  const record = (msg) => {
+    const v = collisionStats.get(msg);
+    if (v) v.frames++;
+    else { collisionStats.set(msg, { first: f, frames: 1 }); console.log('COLLISION ' + msg + ` @frame ${f}`); }
+  };
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], hw = 0.55 * (a.s || 1);
+    const ab = BOX(a.x - hw, a.x + hw, a.z - 0.06, a.z + 0.06, '');
+    for (const c of cols) {
+      if (a.sit && c.name === 'стул' && Math.abs((c.x0 + c.x1) / 2 - a.x) < 0.35) continue;
+      if (hit(ab, c)) record(`object Person_${i + 1}(${a.who || '?'}) Touched ${c.name}`);
+    }
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j], hb = 0.55 * (b.s || 1);
+      if (hit(ab, BOX(b.x - hb, b.x + hb, b.z - 0.06, b.z + 0.06, ''))) {
+        record(`object Person_${i + 1}(${a.who || '?'}) Touched Person_${j + 1}(${b.who || '?'})`);
+      }
+    }
+  }
+}
+
 function worldState(W_, f) {
   bank.visible = W_.set === 'bank' || W_.set === 'final';
   jeweler.visible = W_.set === 'jeweler';
@@ -737,44 +854,62 @@ function worldState(W_, f) {
 
   const U = bank.userData;
   U.doorPivot.rotation.y = -W_.vaultOpen * 1.85;
-  U.rope.visible = f < 1251 || (f >= 1318 && f < 2839);
+  U.sack.visible = (f >= 748 && f < 1423) || (f >= 2680 && f < 2839);
+  const openAmt = (f >= 1251 && f < 1423) ? smooth(clamp((f - 1251) / 40)) : (f >= 748 && f < 901 ? 0.12 : 0);
+  const tie = (f >= 1251 && f < 1290) ? smooth(clamp((f - 1251) / 38)) : 0;
+  const spillT = (f >= 1318 && f < 1423) ? smooth(clamp((f - 1318) / 60)) : 0;
+  const bob = (f >= 610 && f < 901) ? Math.sin(f * 0.18) * 0.01 : 0;
+  U.sack.position.set(-0.37 + spillT * 0.35, 0.941 + bob + spillT * 0.08, -0.96 + spillT * 0.05);
+  U.sack.rotation.set(0, 0, -spillT * 1.25 + (f >= 1251 && f < 1423 ? Math.sin(f * 0.14) * 0.03 : 0));
+  // rope unties and slips down the sack
+  U.rope.visible = U.sack.visible && (f < 1251 || f >= 2680 || tie > 0);
+  U.rope.position.set(tie * 0.32, 0.585 - tie * 0.40, tie * 0.10);
+  U.rope.rotation.z = tie * 1.2;
+  U.sack.userData.knot.visible = U.rope.visible;
+  U.sack.userData.knot.position.set(0.14 + tie * 0.16, 0.59 - tie * 0.40, tie * 0.08);
+  // neck flares open, revealing the black interior and rough stones
+  const flare = 1 + openAmt * 0.95;
+  U.sack.userData.neck.scale.set(flare, 1 - openAmt * 0.12, flare);
+  U.sack.userData.neck.position.y = 0.64 + openAmt * 0.02;
+  U.sack.userData.lining.scale.set(flare, 1, flare);
+  U.sack.userData.mouthDark.scale.setScalar(flare);
+  U.sack.userData.mouthDark.visible = openAmt > 0.02;
   U.roughG.visible = f >= 748 && f < 1318;
-  U.sack.position.set(-0.10, 0.94, -0.95);
-  U.sack.rotation.set(0, 0, 0);
-  // animate sack: slight bob when carried/placed, open mouth around reveal, tip on spill
-  const bob = (f>=610 && f<901) ? Math.sin(f*0.18)*0.01 : 0;
-  U.sack.position.y = 0.94 + bob;
-  if (U.sack.userData.neck) {
-    const openAmt = (f>=1251 && f<1423) ? smooth(clamp((f-1251)/30)) : (f>=748 && f<901 ? 0.15 : 0);
-    U.sack.userData.neck.scale.set(1+openAmt*0.35, 1-openAmt*0.15, 1+openAmt*0.35);
-    U.sack.userData.neck.position.y = 0.58 + openAmt*0.05;
-  }
-  if (U.sack.userData.knot) U.sack.userData.knot.visible = U.rope.visible;
-  if (f >= 1318 && f < 1423) {
-    const t = smooth(clamp((f - 1318) / 60));
-    U.sack.rotation.z = -t * 1.35; U.sack.position.set(-0.10 - t * 0.25, 0.96 - t*0.02, -0.95 + t*0.05);
-  }
-  U.sack.visible = f < 1423 || f >= 2680 && f < 2839;
-  U.pile.visible = W_.gemSpill > 0.02 && f < 3312;
-  U.pile.scale.setScalar(0.35 + 0.65 * W_.gemSpill);
-  U.pile.rotation.y = Math.sin(f*0.04)*0.03;
-  U.glints.forEach((g, i) => { const tw = 0.55 + 0.45 * Math.sin(f * 0.28 + i * 1.7); g.scale.setScalar(tw); });
-  // bank check on desk visible during payday and final still-life only
-  U.check.visible = W_.payCheck || W_.finalStill;
+  U.roughG.scale.setScalar(1 + openAmt * 0.25);
+  // spilled pile reveals gem by gem; individual rubies arc out of the mouth and bounce onto it
+  U.pile.visible = f >= 1322 && f < 3312;
+  U.pileGems.forEach((g, i) => { g.visible = W_.gemSpill > (i / U.pileGems.length) * 0.95; });
+  U.pour.visible = f >= 1318 && f < 3312;
+  U.pourGems.forEach((g) => {
+    const A = g.userData.anim, t = (f - A.t0) / A.dur;
+    g.visible = t >= 0;
+    if (t < 0) return;
+    const k = clamp(t), arc = Math.sin(k * Math.PI) * 0.18;
+    const bounce = k >= 1 ? Math.abs(Math.sin((k - 1) * Math.PI * 2)) * 0.024 * Math.max(0, 1 - (k - 1)) : 0;
+    g.position.set(lerp(A.src[0], A.dst[0], k), lerp(A.src[1], A.dst[1], k) + arc + bounce, lerp(A.src[2], A.dst[2], k));
+    g.rotation.set(A.spin * f, f * 0.06, A.spin * f * 0.7);
+  });
+  // bank check on desk visible during check insert and final still-life only (no duplicate while held)
+  U.check.visible = (f >= 2790 && f < 2839) || W_.finalStill;
   U.finalGem.visible = W_.finalStill;
   U.gag.visible = f >= 1177 && f < 1250;
 
   const J = jeweler.userData;
-  J.hSpark.scale.setScalar(0.6 + 0.4 * Math.sin(f * 0.24));
   J.note.visible = f >= 1580 && f < 1635 || f >= 1880 && f < 2013;
   J.pNY.visible = W_.priceNY;
   J.pLDN.visible = W_.priceLondon;
   J.bag.visible = W_.priceLondon;
-  // animate loupe / price tags / gem for "interaction" feel
-  if (J.loupe) { J.loupe.position.y = 0.95 + Math.sin(f*0.18)*0.015; J.loupe.rotation.y = Math.sin(f*0.12)*0.15; }
-  if (J.heroGem) { J.heroGem.rotation.y = f*0.03; J.heroGem.position.y = 1.06 + Math.sin(f*0.2)*0.01; }
-  if (J.pNY) { J.pNY.position.y = 1.14 + (W_.priceNY ? Math.sin(f*0.15)*0.01 : 0); J.pNY.rotation.z = W_.priceNY ? Math.sin(f*0.12)*0.03 : 0; }
-  if (J.pLDN) { J.pLDN.position.y = 1.05 + (W_.priceLondon ? Math.sin(f*0.15)*0.01 : 0); }
+  // loupe moves onto the hero diamond during "genuine"; balance scale beam tilts for valuations
+  const loupeT = (f >= 1580 && f < 1633) ? smooth(clamp((f - 1580) / 45)) : 0;
+  J.loupe.position.set(lerp(-0.88, -0.06, loupeT), 0.95 + Math.sin(f * 0.18) * 0.012, lerp(-0.62, -0.78, loupeT));
+  J.loupe.rotation.y = Math.sin(f * 0.12) * 0.12 + loupeT * 0.4;
+  J.heroGem.rotation.y = f * 0.03;
+  if (J.scale && J.scale.userData.beam) {
+    J.scale.userData.beam.rotation.z = W_.priceNY ? Math.sin(f * 0.09) * 0.10
+      : (W_.priceLondon ? -0.16 + Math.sin(f * 0.07) * 0.04 : 0);
+  }
+  J.pNY.position.y = 0.94; J.pNY.rotation.z = 0;
+  J.pLDN.position.y = 0.94; J.pLDN.rotation.z = 0;
 
   const H_ = hall.userData;
   H_.clk.userData.handH.rotation.z = -0.4 - W_.clockSpin;
@@ -790,11 +925,8 @@ function worldState(W_, f) {
   D_.cracks.visible = f >= 2885 && f < 3312;
   D_.knife.visible = f >= 3000 && f < 3312;
   D_.cutGem.visible = f >= 3172 && f < 3312;
-  D_.cutSpark.visible = D_.cutGem.visible;
-  D_.cutSpark.scale.setScalar(0.65 + 0.35 * Math.sin(f * 0.30));
   D_.wagon.visible = f >= 2839 && f < 2885;
   D_.wagon.position.x = 1.2 + W_.wagonGo * 5.2;
-  // wheel rotation + body bounce + dust-like bob
   const roll = D_.wagon.position.x * 1.4;
   (D_.wheels || []).forEach(w => { w.rotation.z = -roll; });
   if (D_.coach) {
@@ -802,6 +934,7 @@ function worldState(W_, f) {
     D_.coach.rotation.z = Math.sin(f * 0.22) * 0.008;
     D_.coach.rotation.x = Math.sin(f * 0.18) * 0.004;
   }
+  (D_.passengers || []).forEach(p => { p.visible = D_.wagon.visible; });
 }
 const swapForNd = (on) => {
   scene.traverse((o) => {
@@ -824,7 +957,9 @@ window.renderFrame = (f) => {
   const W_ = worldAt(f); worldState(W_, f);
   const shadowAt = (S.set === 'desert' || S.set === 'street') ? [0, 1.0, 0.2] : [0, 1.3, -0.6];
   placeSun(L, new THREE.Vector3(...shadowAt));
-  drawActors(actorsAt(f), camera);
+  const A_ = actorsAt(f, W_);
+  checkActorCollisions(f, A_, W_);
+  drawActors(A_, camera);
   sky.position.copy(camera.position);
   // pass A: colour
   renderer.setRenderTarget(rtColor); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
