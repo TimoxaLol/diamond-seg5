@@ -250,22 +250,24 @@ const bank = new THREE.Group(); scene.add(bank);
   add(new THREE.CylinderGeometry(0.006, 0.006, 0.23, 6), M.darkWood, 1.00, 1.08, -0.44, bank).rotation.z = 0.35;
   add(new THREE.CylinderGeometry(0.055, 0.05, 0.11, 12), M.white, -1.05, 0.98, -0.42, bank);
 
-  // burlap sack on table (closed → opens → tips)
+  // burlap sack on table (closed → opens → tips) with animated mouth/rope
   const sack = new THREE.Group(); sack.position.set(-0.10, 0.94, -0.95); bank.add(sack);
-  const sackBody = add(new THREE.SphereGeometry(0.28, 14, 12), M.burlap, 0, 0.26, 0, sack);
-  sackBody.scale.set(1.0, 1.15, 0.85);
-  add(new THREE.CylinderGeometry(0.10, 0.14, 0.14, 12), M.burlap, 0, 0.56, 0, sack);
-  add(new THREE.TorusGeometry(0.11, 0.022, 6, 14), M.leather, 0, 0.53, 0, sack).rotation.x = Math.PI / 2;
-  const rope = add(new THREE.TorusGeometry(0.115, 0.014, 6, 14), M.sandStone, 0, 0.55, 0, sack);
+  const sackBody = add(new THREE.SphereGeometry(0.30, 16, 14), M.burlap, 0, 0.26, 0, sack);
+  sackBody.scale.set(1.0, 1.12, 0.88);
+  const neck = add(new THREE.CylinderGeometry(0.11, 0.16, 0.18, 14, 1, true), M.burlap, 0, 0.58, 0, sack);
+  add(new THREE.TorusGeometry(0.12, 0.024, 8, 16), M.leather, 0, 0.53, 0, sack).rotation.x = Math.PI / 2;
+  const rope = add(new THREE.TorusGeometry(0.125, 0.016, 8, 16), M.sandStone, 0, 0.56, 0, sack);
   rope.rotation.x = Math.PI / 2;
+  const knot = add(new THREE.SphereGeometry(0.035,8,8), M.sandStone, 0.12, 0.58, 0, sack);
   // rough grey diamonds visible near sack mouth
   const roughG = new THREE.Group(); sack.add(roughG);
   const rr = P.rng(91);
-  for (let i = 0; i < 12; i++) {
-    const g = gemMesh(M.rough, 0.035 + rr() * 0.025, 0.05 + rr() * 0.04, roughG, true);
-    g.position.set((rr() - .5) * 0.16, 0.60 + rr() * 0.04, (rr() - .5) * 0.14);
+  for (let i = 0; i < 14; i++) {
+    const g = gemMesh(M.rough, 0.035 + rr() * 0.028, 0.05 + rr() * 0.05, roughG, true);
+    g.position.set((rr() - .5) * 0.18, 0.62 + rr() * 0.06, (rr() - .5) * 0.16);
     g.rotation.set(rr() * 3, rr() * 3, rr() * 3);
   }
+  sack.userData.neck = neck; sack.userData.knot = knot;
   // spilled gem pile (diamonds, rubies, sapphires, emeralds)
   const pile = new THREE.Group(); pile.position.set(0.05, 0.945, -0.90); bank.add(pile);
   const gr = P.rng(101), gemMats = [M.diamond, M.diamond, M.diamond, M.ruby, M.ruby, M.sapphire, M.sapphire, M.emerald];
@@ -347,14 +349,17 @@ const jeweler = new THREE.Group(); scene.add(jeweler);
     add(new THREE.CylinderGeometry(0.10, 0.07, 0.025, 14), M.brass, s * 0.24, 0.24, 0, sc);
   }
   // loupe, authenticity certificate, price plaques
-  add(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.brass, -0.88, 0.95, -0.62, jeweler).rotation.x = Math.PI / 2;
+  const loupe = new THREE.Group(); loupe.position.set(-0.88, 0.95, -0.62); jeweler.add(loupe);
+  add(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.brass, 0, 0, 0, loupe).rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.01,0.008,0.16,8), M.walnut, 0.09, -0.08, 0, loupe).rotation.z = -0.6;
+  add(new THREE.CylinderGeometry(0.052,0.052,0.01,14), M.glass, 0,0,0,loupe).rotation.x = Math.PI/2;
   const note = add(tbox(0.42, 0.006, 0.55, 0.5), [M.cream, M.cream, M.genuine, M.cream, M.cream, M.cream], -0.95, 0.95, -0.98, jeweler, { cast: false });
   const pNY = add(tbox(0.66, 0.02, 0.28, 0.4), [M.brass, M.brass, M.priceNY, M.brass, M.brass, M.brass], 0.18, 1.14, -1.32, jeweler);
   const pLDN = add(tbox(0.58, 0.02, 0.24, 0.4), [M.darkWood, M.darkWood, M.priceLDN, M.darkWood, M.darkWood, M.darkWood], -0.58, 1.05, -0.55, jeweler);
   // cheap paper bag for London purchase
   const bag = add(tbox(0.22, 0.30, 0.16, 0.3), M.burlap, -1.02, 1.10, -0.58, jeweler);
   plant(jeweler, -3.4, 2.25, 0.8);
-  jeweler.userData = { heroGem, hSpark, note, pNY, pLDN, bag };
+  jeweler.userData = { heroGem, hSpark, note, pNY, pLDN, bag, loupe };
 }
 
 // ---------- SET: HALL (investors) ----------
@@ -407,36 +412,49 @@ const street = new THREE.Group(); scene.add(street);
   add(box(28, 0.14, 0.16), M.cream, 0, 0.01, 3.60, street);
   add(tbox(34, 0.06, 14, 2), M.asphalt, 0, -0.08, 10.6, street, { cast: false });
   for (let x = -14; x <= 14; x += 3.2) add(box(1.5, 0.015, 0.10), M.white, x, -0.04, 10.6, street, { cast: false });
-  // bank facade at z = -1.8 (actors stay z >= -0.6)
-  add(tbox(7.2, 4.5, 0.55, 1.8), M.stone, 0, 2.25, -1.85, street);
-  add(box(7.5, 0.28, 0.75), M.trim, 0, 4.55, -1.80, street);
-  const ped = add(new THREE.ConeGeometry(4.5, 1.25, 4), M.stone2, 0, 5.30, -1.80, street);
-  ped.rotation.y = Math.PI / 4; ped.scale.set(1.3, 1, 0.28);
-  add(box(4.8, 0.85, 0.18), M.darkWood, 0, 4.10, -1.52, street);
-  plane(4.6, 0.72, M.bankSign, 0, 4.10, -1.41, street);
+  // solid street backing to avoid sky "holes" behind buildings
+  add(tbox(34, 8.5, 1.2, 2.0), M.brick2, 0, 4.25, -3.0, street, { cast: false });
+  add(tbox(34, 0.2, 6.0, 2.0), M.sidewalk, 0, -0.10, -0.2, street, { cast: false });
+
+  // bank facade at z = -1.8 (actors stay z >= 0.0)
+  add(tbox(7.2, 4.6, 1.1, 1.8), M.stone, 0, 2.30, -1.95, street);
+  add(box(7.6, 0.30, 1.2), M.trim, 0, 4.60, -1.95, street);
+  // proper triangular pediment (no floating cone artifact)
+  const pedShape = new THREE.Shape();
+  pedShape.moveTo(-3.8, 0); pedShape.lineTo(3.8, 0); pedShape.lineTo(0, 1.35); pedShape.closePath();
+  const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 0.55, bevelEnabled: false });
+  const ped = add(pedGeo, M.stone2, 0, 4.75, -2.22, street);
+  add(box(4.8, 0.85, 0.18), M.darkWood, 0, 4.10, -1.35, street);
+  plane(4.6, 0.72, M.bankSign, 0, 4.10, -1.25, street);
+  // steps
+  add(box(3.2, 0.18, 0.9), M.stone2, 0, 0.09, -1.05, street);
+  add(box(2.8, 0.18, 0.55), M.stone2, 0, 0.27, -0.95, street);
   for (const x of [-2.7, -1.35, 1.35, 2.7]) {
-    add(new THREE.CylinderGeometry(0.22, 0.25, 3.3, 14), M.cream, x, 1.72, -1.45, street);
-    add(box(0.60, 0.18, 0.60), M.trim, x, 3.42, -1.45, street);
-    add(box(0.60, 0.18, 0.60), M.trim, x, 0.11, -1.45, street);
+    add(new THREE.CylinderGeometry(0.22, 0.25, 3.3, 14), M.cream, x, 1.92, -1.25, street);
+    add(box(0.60, 0.18, 0.60), M.trim, x, 3.62, -1.25, street);
+    add(box(0.60, 0.18, 0.60), M.trim, x, 0.45, -1.25, street);
   }
   for (const x of [-2.02, 2.02]) {
-    add(box(0.92, 1.75, 0.12), M.windowDark, x, 1.65, -1.55, street);
-    add(box(0.08, 1.85, 0.16), M.darkWood, x, 1.65, -1.50, street);
-    add(box(0.98, 0.08, 0.16), M.darkWood, x, 1.65, -1.50, street);
+    add(box(0.92, 1.75, 0.10), M.windowDark, x, 1.85, -1.35, street);
+    add(box(0.08, 1.85, 0.16), M.darkWood, x, 1.85, -1.30, street);
+    add(box(0.98, 0.08, 0.16), M.darkWood, x, 1.85, -1.30, street);
   }
-  add(box(1.35, 2.35, 0.14), M.darkWood, 0, 1.18, -1.53, street);
-  add(new THREE.SphereGeometry(0.055, 8, 6), M.brass, 0.45, 1.20, -1.43, street);
-  // neighbouring wooden shops
+  add(box(1.35, 2.35, 0.12), M.darkWood, 0, 1.18, -1.32, street);
+  add(new THREE.SphereGeometry(0.055, 8, 6), M.brass, 0.45, 1.20, -1.22, street);
+
+  // neighbouring wooden shops (pushed back, solid bases)
   const shop = (x, w, h, signMat) => {
-    add(tbox(w, h, 2.4, 1.8), x < 0 ? M.brick : M.cream, x, h / 2, -0.60, street);
-    const rf = add(new THREE.ConeGeometry(w * 0.8, 1.2, 4), M.roof, x, h + 0.55, -0.60, street);
-    rf.rotation.y = Math.PI / 4; rf.scale.set(1.2, 1, 0.85);
-    add(box(w * 0.86, 0.68, 0.10), M.darkWood, x, 2.55, 0.65, street);
-    plane(w * 0.80, 0.56, signMat, x, 2.55, 0.72, street);
-    add(box(w * 0.72, 1.10, 0.10), M.windowDark, x, 1.45, 0.65, street);
+    add(tbox(w, h, 2.8, 1.8), x < 0 ? M.brick : M.cream, x, h / 2, -0.9, street);
+    add(box(w + 0.2, 0.35, 3.0), M.trim, x, 0.18, -0.9, street);
+    const rf = add(new THREE.ConeGeometry(w * 0.82, 1.1, 4), M.roof, x, h + 0.5, -0.9, street);
+    rf.rotation.y = Math.PI / 4; rf.scale.set(1.2, 1, 0.9);
+    add(box(w * 0.86, 0.68, 0.10), M.darkWood, x, 2.55, 0.55, street);
+    plane(w * 0.80, 0.56, signMat, x, 2.55, 0.61, street);
+    add(box(w * 0.72, 1.10, 0.10), M.windowDark, x, 1.45, 0.55, street);
+    add(box(0.85, 1.95, 0.10), M.darkWood, x + w * 0.18, 1.0, 0.55, street);
   };
-  shop(-6.4, 4.4, 3.6, M.jewelSign);
-  shop(6.4, 4.4, 3.8, texM(P.woodSign('ТОРГОВЫЙ ДОМ')));
+  shop(-6.4, 4.6, 3.8, M.jewelSign);
+  shop(6.4, 4.6, 4.0, texM(P.woodSign('ТОРГОВЫЙ ДОМ', '#3a2a1e', '#efe0b8'), 1, 1));
   // street lamps, telegraph poles, wires, hitching rail
   for (const x of [-4.2, 4.2]) {
     add(new THREE.CylinderGeometry(0.055, 0.075, 4.1, 10), M.iron, x, 2.05, 3.35, street);
@@ -525,17 +543,59 @@ const desert = new THREE.Group(); scene.add(desert);
   for (const [x, z, w, h] of [[-14, -18, 7, 5], [12, -22, 9, 6], [-4, -26, 11, 4.5], [22, -16, 6, 4]]) {
     add(new THREE.CylinderGeometry(w * 0.55, w * 0.75, h, 7), M.sandStone, x, h / 2 - 0.5, z, desert, { cast: false });
   }
-  // stagecoach for Kentucky departure
+  // stagecoach for Kentucky departure (detailed + animated wheels/body)
   const wagon = new THREE.Group(); wagon.position.set(1.2, 0, 1.85); desert.add(wagon);
-  add(box(1.65, 0.85, 0.95), M.wood, 0, 0.85, 0, wagon);
-  add(box(1.75, 0.10, 1.05), M.roof, 0, 1.32, 0, wagon);
-  add(box(1.20, 0.55, 0.03), M.windowDark, 0, 0.92, 0.49, wagon);
-  for (const x of [-0.62, 0.62]) for (const z of [-0.54, 0.54]) {
-    const wh = add(new THREE.TorusGeometry(0.30, 0.05, 6, 16), M.darkWood, x, 0.30, z, wagon);
-    wh.rotation.y = Math.PI / 2;
-    for (let k = 0; k < 4; k++) add(box(0.02, 0.56, 0.02), M.darkWood, x, 0.30, z, wagon).rotation.x = k * Math.PI / 4;
+  const coach = new THREE.Group(); wagon.add(coach);
+  // body
+  add(box(1.75, 0.72, 1.05), M.wood, 0, 0.98, 0, coach);
+  add(box(1.82, 0.08, 1.12), M.darkWood, 0, 1.36, 0, coach);
+  add(tbox(1.55, 0.60, 0.95, 1.0), M.wood, 0, 0.98, 0, coach);
+  // rounded roof
+  add(box(1.95, 0.06, 1.20), M.roof, 0, 1.58, 0, coach);
+  add(new THREE.CylinderGeometry(0.60, 0.60, 1.18, 12, 1, false, 0, Math.PI), M.roof, 0, 1.58, 0, coach).rotation.z = Math.PI/2;
+  // side panels / doors
+  for (const s of [-1,1]) {
+    add(box(1.25, 0.55, 0.04), M.walnut, 0, 1.02, s*0.53, coach);
+    add(box(0.55, 0.38, 0.05), M.windowDark, -0.05, 1.05, s*0.54, coach);
+    add(box(0.58, 0.04, 0.06), M.darkWood, -0.05, 1.24, s*0.54, coach);
+    add(box(0.58, 0.04, 0.06), M.darkWood, -0.05, 0.86, s*0.54, coach);
+    add(box(0.04, 0.40, 0.06), M.darkWood, -0.34, 1.05, s*0.54, coach);
+    add(box(0.04, 0.40, 0.06), M.darkWood, 0.24, 1.05, s*0.54, coach);
+    add(new THREE.SphereGeometry(0.03, 8, 6), M.brass, 0.52, 0.95, s*0.56, coach);
   }
-  desert.userData = { cracks, cutGem, cutSpark, knife, wagon };
+  // front / rear
+  add(box(0.04, 0.55, 0.92), M.darkWood, 0.86, 1.00, 0, coach);
+  add(box(0.04, 0.55, 0.92), M.darkWood, -0.86, 1.00, 0, coach);
+  add(box(0.60, 0.45, 0.04), M.windowDark, 0.0, 1.05, -0.53, coach);
+  // driver bench
+  add(box(0.55, 0.10, 0.95), M.walnut, 1.02, 0.86, 0, coach);
+  add(box(0.08, 0.45, 0.95), M.walnut, 1.25, 1.05, 0, coach);
+  // undercarriage
+  add(box(2.25, 0.10, 0.45), M.darkWood, 0.15, 0.56, 0, coach);
+  add(box(0.14, 0.18, 1.25), M.darkWood, -0.62, 0.46, 0, coach);
+  add(box(0.14, 0.18, 1.25), M.darkWood, 0.68, 0.46, 0, coach);
+  // tongue / hitch
+  for (const s of [-1,1]) add(box(1.2, 0.06, 0.06), M.darkWood, 1.65, 0.48, s*0.18, coach);
+  add(box(0.45, 0.05, 0.45), M.darkWood, 2.20, 0.48, 0, coach);
+  // luggage trunk
+  add(box(0.45, 0.38, 0.80), M.walnut, -1.12, 0.96, 0, coach);
+  add(box(0.48, 0.05, 0.84), M.darkWood, -1.12, 1.16, 0, coach);
+  // lanterns
+  for (const s of [-1,1]) {
+    add(new THREE.CylinderGeometry(0.05,0.06,0.16,8), M.brass, 0.98, 1.10, s*0.62, coach);
+    const lamp = add(new THREE.SphereGeometry(0.05,8,8), M.bulb, 0.98, 1.20, s*0.62, coach);
+    lamp.userData.ndSkip = true;
+  }
+  const wheels = [];
+  for (const [x,z,r] of [[-0.72,-0.64,0.36],[-0.72,0.64,0.36],[0.78,-0.64,0.30],[0.78,0.64,0.30]]) {
+    const wg = new THREE.Group(); wg.position.set(x,r,z); wagon.add(wg);
+    const tire = add(new THREE.TorusGeometry(r, 0.055, 8, 20), M.iron, 0,0,0, wg); tire.rotation.y = Math.PI/2;
+    const rim = add(new THREE.CylinderGeometry(r-0.05, r-0.05, 0.07, 16), M.darkWood, 0,0,0, wg); rim.rotation.x = Math.PI/2;
+    const hub = add(new THREE.CylinderGeometry(0.07,0.07,0.12,10), M.brass, 0,0,0, wg); hub.rotation.x = Math.PI/2;
+    for (let k=0;k<6;k++){ const sp=add(box(0.04,(r-0.08)*2,0.04), M.darkWood, 0,0,0,wg); sp.rotation.z = k*Math.PI/6; }
+    wheels.push(wg);
+  }
+  desert.userData = { cracks, cutGem, cutSpark, knife, wagon, coach, wheels };
 }
 
 // ---------- cards ----------
@@ -681,13 +741,23 @@ function worldState(W_, f) {
   U.roughG.visible = f >= 748 && f < 1318;
   U.sack.position.set(-0.10, 0.94, -0.95);
   U.sack.rotation.set(0, 0, 0);
+  // animate sack: slight bob when carried/placed, open mouth around reveal, tip on spill
+  const bob = (f>=610 && f<901) ? Math.sin(f*0.18)*0.01 : 0;
+  U.sack.position.y = 0.94 + bob;
+  if (U.sack.userData.neck) {
+    const openAmt = (f>=1251 && f<1423) ? smooth(clamp((f-1251)/30)) : (f>=748 && f<901 ? 0.15 : 0);
+    U.sack.userData.neck.scale.set(1+openAmt*0.35, 1-openAmt*0.15, 1+openAmt*0.35);
+    U.sack.userData.neck.position.y = 0.58 + openAmt*0.05;
+  }
+  if (U.sack.userData.knot) U.sack.userData.knot.visible = U.rope.visible;
   if (f >= 1318 && f < 1423) {
     const t = smooth(clamp((f - 1318) / 60));
-    U.sack.rotation.z = -t * 1.25; U.sack.position.set(-0.10 - t * 0.20, 0.94, -0.95);
+    U.sack.rotation.z = -t * 1.35; U.sack.position.set(-0.10 - t * 0.25, 0.96 - t*0.02, -0.95 + t*0.05);
   }
   U.sack.visible = f < 1423 || f >= 2680 && f < 2839;
   U.pile.visible = W_.gemSpill > 0.02 && f < 3312;
   U.pile.scale.setScalar(0.35 + 0.65 * W_.gemSpill);
+  U.pile.rotation.y = Math.sin(f*0.04)*0.03;
   U.glints.forEach((g, i) => { const tw = 0.55 + 0.45 * Math.sin(f * 0.28 + i * 1.7); g.scale.setScalar(tw); });
   // bank check on desk visible during payday and final still-life only
   U.check.visible = W_.payCheck || W_.finalStill;
@@ -700,6 +770,11 @@ function worldState(W_, f) {
   J.pNY.visible = W_.priceNY;
   J.pLDN.visible = W_.priceLondon;
   J.bag.visible = W_.priceLondon;
+  // animate loupe / price tags / gem for "interaction" feel
+  if (J.loupe) { J.loupe.position.y = 0.95 + Math.sin(f*0.18)*0.015; J.loupe.rotation.y = Math.sin(f*0.12)*0.15; }
+  if (J.heroGem) { J.heroGem.rotation.y = f*0.03; J.heroGem.position.y = 1.06 + Math.sin(f*0.2)*0.01; }
+  if (J.pNY) { J.pNY.position.y = 1.14 + (W_.priceNY ? Math.sin(f*0.15)*0.01 : 0); J.pNY.rotation.z = W_.priceNY ? Math.sin(f*0.12)*0.03 : 0; }
+  if (J.pLDN) { J.pLDN.position.y = 1.05 + (W_.priceLondon ? Math.sin(f*0.15)*0.01 : 0); }
 
   const H_ = hall.userData;
   H_.clk.userData.handH.rotation.z = -0.4 - W_.clockSpin;
@@ -718,8 +793,15 @@ function worldState(W_, f) {
   D_.cutSpark.visible = D_.cutGem.visible;
   D_.cutSpark.scale.setScalar(0.65 + 0.35 * Math.sin(f * 0.30));
   D_.wagon.visible = f >= 2839 && f < 2885;
-  D_.wagon.position.x = 1.2 + W_.wagonGo * 4.6;
-  for (const w of D_.wagon.children) if (w.geometry && w.geometry.type === 'TorusGeometry') w.rotation.x = W_.wagonGo * 8;
+  D_.wagon.position.x = 1.2 + W_.wagonGo * 5.2;
+  // wheel rotation + body bounce + dust-like bob
+  const roll = D_.wagon.position.x * 1.4;
+  (D_.wheels || []).forEach(w => { w.rotation.z = -roll; });
+  if (D_.coach) {
+    D_.coach.position.y = Math.sin(f * 0.35) * 0.015;
+    D_.coach.rotation.z = Math.sin(f * 0.22) * 0.008;
+    D_.coach.rotation.x = Math.sin(f * 0.18) * 0.004;
+  }
 }
 const swapForNd = (on) => {
   scene.traverse((o) => {

@@ -306,12 +306,12 @@ export const captionAt = (f) => {
 // ---------- actors ----------
 // SET_BOUNDS enforce that no actor can ever intersect a wall of its current set.
 export const SET_BOUNDS = {
-  desert: { x: [-5.0, 5.0], z: [-2.2, 4.5] },
-  street: { x: [-4.5, 4.5], z: [-0.6, 3.2] },
-  bank:   { x: [-3.9, 3.9], z: [-2.7, 2.9] },
-  jeweler:{ x: [-3.3, 3.3], z: [-2.4, 2.4] },
-  hall:   { x: [-4.5, 4.5], z: [-3.2, 3.3] },
-  final:  { x: [-3.9, 3.9], z: [-2.7, 2.9] },
+  desert: { x: [-4.2, 4.2], z: [-1.4, 3.8] },
+  street: { x: [-4.0, 4.0], z: [0.0, 2.8] },
+  bank:   { x: [-3.2, 3.2], z: [-2.1, 2.2] },
+  jeweler:{ x: [-2.8, 2.8], z: [-1.8, 1.8] },
+  hall:   { x: [-3.8, 3.8], z: [-2.4, 2.6] },
+  final:  { x: [-3.2, 3.2], z: [-2.1, 2.2] },
 };
 const act = (who, o, pos, f, extra = {}) => ({
   key: who + JSON.stringify(o) + ':' + Math.round(f / 2), draw: (g) => drawCast(g, who, o, f),
@@ -319,13 +319,15 @@ const act = (who, o, pos, f, extra = {}) => ({
 });
 const blink = (f, s) => blinkAt(f, s);
 const talkPulse = (f, a, b) => f >= a && f < b ? (0.30 + 0.70 * Math.abs(Math.sin(f * 0.55))) : 0;
+// per-set actor scale (smaller indoors so full bodies & props stay readable)
+const SET_SCALE = { desert: 0.90, street: 0.88, bank: 0.72, jeweler: 0.74, hall: 0.68, final: 0.72 };
 
 export const actorsBaseAt = (f, T) => {
   const S = shotAt(f), out = [];
   const add = (who, o, pos, extra) => {
     const B = SET_BOUNDS[S.set];
     const x = clamp(pos[0], B.x[0], B.x[1]), z = clamp(pos[2], B.z[0], B.z[1]);
-    out.push(act(who, o, [x, extra && extra.y || 0, z], f, { s: 0.80, ...extra }));
+    out.push(act(who, o, [x, extra && extra.y || 0, z], f, { s: SET_SCALE[S.set] || 0.72, ...extra }));
   };
 
   switch (S.id) {
@@ -557,139 +559,34 @@ export const actorsBaseAt = (f, T) => {
 // Keeps every actor card inside the 9:16 frame (no cropped heads/bodies),
 // without ever moving the camera outside its room or an actor outside SET_BOUNDS.
 export const FIT = {
-  "hook": {
-    "fovAdd": 0,
-    "back": 0,
-    "kx": 1,
-    "s": 0.8
-  },
-  "jewel_proof": {
-    "fovAdd": 4,
-    "back": 1.6,
-    "kx": 1,
-    "s": 0.74
-  },
-  "sf_street": {
-    "fovAdd": 24,
-    "back": 2.2,
-    "kx": 0.7,
-    "s": 0.8
-  },
-  "duo": {
-    "fovAdd": 0,
-    "back": 1,
-    "kx": 1,
-    "s": 0.8
-  },
-  "vault": {
-    "fovAdd": 24,
-    "back": 2.2,
-    "kx": 0.6,
-    "s": 0.56
-  },
-  "shrug": {
-    "fovAdd": 24,
-    "back": 1.6,
-    "kx": 0.7,
-    "s": 0.44
-  },
-  "whispers": {
-    "fovAdd": 20,
-    "back": 0,
-    "kx": 0.42,
-    "s": 0.5
-  },
-  "laugh_desert": {
-    "fovAdd": 24,
-    "back": 0,
-    "kx": 0.5,
-    "s": 0.44
-  },
-  "laugh_garden": {
-    "fovAdd": 24,
-    "back": 0.5,
-    "kx": 0.7,
-    "s": 0.62
-  },
-  "to_jeweler": {
-    "fovAdd": 24,
-    "back": 0,
-    "kx": 1,
-    "s": 0.68
-  },
-  "genuine": {
-    "fovAdd": 8,
-    "back": 0,
-    "kx": 1,
-    "s": 0.8
-  },
-  "news": {
-    "fovAdd": 16,
-    "back": 2.2,
-    "kx": 1,
-    "s": 0.8
-  },
-  "negotiate": {
-    "fovAdd": 24,
-    "back": 0.5,
-    "kx": 0.7,
-    "s": 0.5
-  },
-  "refuse": {
-    "fovAdd": 24,
-    "back": 0.5,
-    "kx": 0.7,
-    "s": 0.62
-  },
-  "waiting": {
-    "fovAdd": 24,
-    "back": 0,
-    "kx": 0.5,
-    "s": 0.44
-  },
-  "wallet_find": {
-    "fovAdd": 8,
-    "back": 2.2,
-    "kx": 1,
-    "s": 0.8
-  },
-  "wallet_bid": {
-    "fovAdd": 20,
-    "back": 2.2,
-    "kx": 1,
-    "s": 0.8
-  },
-  "payday": {
-    "fovAdd": 24,
-    "back": 1,
-    "kx": 0.6,
-    "s": 0.44
-  },
-  "kentucky": {
-    "fovAdd": 0,
-    "back": 0,
-    "kx": 1,
-    "s": 0.8
-  },
-  "geologist": {
-    "fovAdd": 20,
-    "back": 2.2,
-    "kx": 1,
-    "s": 0.8
-  },
-  "not_nature": {
-    "fovAdd": 0,
-    "back": 0,
-    "kx": 1,
-    "s": 0.8
-  }
+  hook:         { fovAdd: 0,  back: 0.0, kx: 1.0,  s: 0.92 },
+  jewel_proof:  { fovAdd: 0,  back: 0.0, kx: 1.0,  s: 0.84 },
+  sf_street:    { fovAdd: 0,  back: 0.0, kx: 0.96, s: 0.90 },
+  duo:          { fovAdd: 0,  back: 0.0, kx: 1.0,  s: 0.90 },
+  vault:        { fovAdd: 2,  back: 0.0, kx: 0.94, s: 0.80 },
+  shrug:        { fovAdd: 2,  back: 0.0, kx: 0.92, s: 0.78 },
+  whispers:     { fovAdd: 2,  back: 0.0, kx: 0.90, s: 0.78 },
+  laugh_desert: { fovAdd: 2,  back: 0.0, kx: 0.90, s: 0.78 },
+  laugh_garden: { fovAdd: 2,  back: 0.0, kx: 0.92, s: 0.80 },
+  to_jeweler:   { fovAdd: 2,  back: 0.0, kx: 0.94, s: 0.82 },
+  genuine:      { fovAdd: 0,  back: 0.0, kx: 1.0,  s: 0.84 },
+  news:         { fovAdd: 2,  back: 0.0, kx: 0.96, s: 0.90 },
+  negotiate:    { fovAdd: 4,  back: 0.0, kx: 0.88, s: 0.76 },
+  refuse:       { fovAdd: 2,  back: 0.0, kx: 0.92, s: 0.78 },
+  waiting:      { fovAdd: 4,  back: 0.0, kx: 0.86, s: 0.76 },
+  wallet_find:  { fovAdd: 0,  back: 0.0, kx: 0.98, s: 0.88 },
+  wallet_bid:   { fovAdd: 2,  back: 0.0, kx: 0.96, s: 0.86 },
+  payday:       { fovAdd: 2,  back: 0.0, kx: 0.92, s: 0.80 },
+  kentucky:     { fovAdd: 0,  back: 0.0, kx: 1.0,  s: 0.92 },
+  geologist:    { fovAdd: 2,  back: 0.0, kx: 0.98, s: 0.90 },
+  not_nature:   { fovAdd: 0,  back: 0.0, kx: 1.0,  s: 0.90 },
 };
 
 const ROOM = {
-  bank:   { x: [-4.7, 4.7], z: [-3.5, 3.5] },
-  final:  { x: [-4.7, 4.7], z: [-3.5, 3.5] },
-  jeweler:{ x: [-4.1, 4.1], z: [-3.1, 3.1] },
-  hall:   { x: [-5.5, 5.5], z: [-4.1, 4.1] },
+  bank:   { x: [-4.2, 4.2], z: [-3.0, 3.0] },
+  final:  { x: [-4.2, 4.2], z: [-3.0, 3.0] },
+  jeweler:{ x: [-3.7, 3.7], z: [-2.7, 2.7] },
+  hall:   { x: [-5.0, 5.0], z: [-3.6, 3.6] },
 };
 
 export const camAt = (f) => {
