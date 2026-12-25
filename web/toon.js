@@ -239,14 +239,13 @@ export function drawCast(g, who, o = {}, f = 0) {
 
   limb(shF, hF, o.bendF ?? 0.12); hand(hF);
 
+  // head: cream circle with subtle shaded crescent + highlight
+  const top = B(0, bh + R0 * 0.78);
   // held prop anchored to a hand
   const pk = o.prop || null;
   const propHand = o.propSide === 'R' ? hB : hF;
-  if (pk === 'loupe') propDraw(g, pk, X(topX(lean, bh)) + 40, Y(topZ(lean, bh)) + 24, f);
+  if (pk === 'loupe') propDraw(g, pk, X(top[0]) + 40, Y(top[1]) + 24, f);
   else if (pk) propDraw(g, pk, X(propHand[0]) + (o.propSide === 'R' ? 26 : -26), Y(propHand[1]) - 34, f);
-
-  // head: cream circle with subtle shaded crescent + highlight
-  const top = B(0, bh + R0 * 0.78);
   const hr = R0 * (1 + 0.14 * bonk);
   const shk = E.shake ? Math.sin(f * 0.85) * 0.008 : 0;
   g.save();
@@ -379,9 +378,6 @@ export function drawCast(g, who, o = {}, f = 0) {
   g.restore();
   g.restore();
 }
-function topX(lean, bh) { return B(0, bh + R0 * 0.78)[0]; }
-function topZ(lean, bh) { return B(0, bh + R0 * 0.78)[1]; }
-
 export const blinkAt = (f, seed) => {
   const per = 41 + (seed * 17) % 37, ph = (f + seed * 13) % per;
   return ph < 2 ? 1 : 0;

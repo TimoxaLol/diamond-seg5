@@ -117,7 +117,8 @@ const gemMesh = (mat, r = 0.06, h = 0.09, parent = scene, rough = false) => {
   const top = add(new THREE.ConeGeometry(r, h * 0.52, rough ? 7 : 8), mat, 0, h * 0.26, 0, g);
   const bot = add(new THREE.ConeGeometry(r, h * 0.55, rough ? 7 : 8), mat, 0, -h * 0.275, 0, g);
   bot.rotation.x = Math.PI; top.rotation.y = Math.PI / 8;
-  return add(g, mat, 0, 0, 0, parent) && g;
+  parent.add(g);
+  return g;
 };
 const sparkle = (x, y, z, s, parent) => {
   const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
@@ -435,7 +436,7 @@ const street = new THREE.Group(); scene.add(street);
     add(box(w * 0.72, 1.10, 0.10), M.windowDark, x, 1.45, 0.65, street);
   };
   shop(-6.4, 4.4, 3.6, M.jewelSign);
-  shop(6.4, 4.4, 3.8, M.woodSign('ТОРГОВЫЙ ДОМ'));
+  shop(6.4, 4.4, 3.8, texM(P.woodSign('ТОРГОВЫЙ ДОМ')));
   // street lamps, telegraph poles, wires, hitching rail
   for (const x of [-4.2, 4.2]) {
     add(new THREE.CylinderGeometry(0.055, 0.075, 4.1, 10), M.iron, x, 2.05, 3.35, street);
