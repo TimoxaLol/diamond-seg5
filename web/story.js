@@ -237,7 +237,7 @@ const CAMS = {
   ],
 };
 
-export const camAt = (f) => {
+export const camBaseAt = (f) => {
   const S = shotAt(f), K = CAMS[S.id];
   let c;
   if (f <= K[0].f) c = { ...K[0], pos: [...K[0].pos], look: [...K[0].look] };
@@ -320,7 +320,7 @@ const act = (who, o, pos, f, extra = {}) => ({
 const blink = (f, s) => blinkAt(f, s);
 const talkPulse = (f, a, b) => f >= a && f < b ? (0.30 + 0.70 * Math.abs(Math.sin(f * 0.55))) : 0;
 
-export const actorsAt = (f, T) => {
+export const actorsBaseAt = (f, T) => {
   const S = shotAt(f), out = [];
   const add = (who, o, pos, extra) => {
     const B = SET_BOUNDS[S.set];
@@ -551,4 +551,174 @@ export const actorsAt = (f, T) => {
       break; // final still life, no actors
   }
   return out;
+};
+
+// ---------- per-shot auto framing ----------
+// Keeps every actor card inside the 9:16 frame (no cropped heads/bodies),
+// without ever moving the camera outside its room or an actor outside SET_BOUNDS.
+export const FIT = {
+  "hook": {
+    "fovAdd": 0,
+    "back": 0,
+    "kx": 1,
+    "s": 0.8
+  },
+  "jewel_proof": {
+    "fovAdd": 4,
+    "back": 1.6,
+    "kx": 1,
+    "s": 0.74
+  },
+  "sf_street": {
+    "fovAdd": 24,
+    "back": 2.2,
+    "kx": 0.7,
+    "s": 0.8
+  },
+  "duo": {
+    "fovAdd": 0,
+    "back": 1,
+    "kx": 1,
+    "s": 0.8
+  },
+  "vault": {
+    "fovAdd": 24,
+    "back": 2.2,
+    "kx": 0.6,
+    "s": 0.56
+  },
+  "shrug": {
+    "fovAdd": 24,
+    "back": 1.6,
+    "kx": 0.7,
+    "s": 0.44
+  },
+  "whispers": {
+    "fovAdd": 20,
+    "back": 0,
+    "kx": 0.42,
+    "s": 0.5
+  },
+  "laugh_desert": {
+    "fovAdd": 24,
+    "back": 0,
+    "kx": 0.5,
+    "s": 0.44
+  },
+  "laugh_garden": {
+    "fovAdd": 24,
+    "back": 0.5,
+    "kx": 0.7,
+    "s": 0.62
+  },
+  "to_jeweler": {
+    "fovAdd": 24,
+    "back": 0,
+    "kx": 1,
+    "s": 0.68
+  },
+  "genuine": {
+    "fovAdd": 8,
+    "back": 0,
+    "kx": 1,
+    "s": 0.8
+  },
+  "news": {
+    "fovAdd": 16,
+    "back": 2.2,
+    "kx": 1,
+    "s": 0.8
+  },
+  "negotiate": {
+    "fovAdd": 24,
+    "back": 0.5,
+    "kx": 0.7,
+    "s": 0.5
+  },
+  "refuse": {
+    "fovAdd": 24,
+    "back": 0.5,
+    "kx": 0.7,
+    "s": 0.62
+  },
+  "waiting": {
+    "fovAdd": 24,
+    "back": 0,
+    "kx": 0.5,
+    "s": 0.44
+  },
+  "wallet_find": {
+    "fovAdd": 8,
+    "back": 2.2,
+    "kx": 1,
+    "s": 0.8
+  },
+  "wallet_bid": {
+    "fovAdd": 20,
+    "back": 2.2,
+    "kx": 1,
+    "s": 0.8
+  },
+  "payday": {
+    "fovAdd": 24,
+    "back": 1,
+    "kx": 0.6,
+    "s": 0.44
+  },
+  "kentucky": {
+    "fovAdd": 0,
+    "back": 0,
+    "kx": 1,
+    "s": 0.8
+  },
+  "geologist": {
+    "fovAdd": 20,
+    "back": 2.2,
+    "kx": 1,
+    "s": 0.8
+  },
+  "not_nature": {
+    "fovAdd": 0,
+    "back": 0,
+    "kx": 1,
+    "s": 0.8
+  }
+};
+
+const ROOM = {
+  bank:   { x: [-4.7, 4.7], z: [-3.5, 3.5] },
+  final:  { x: [-4.7, 4.7], z: [-3.5, 3.5] },
+  jeweler:{ x: [-4.1, 4.1], z: [-3.1, 3.1] },
+  hall:   { x: [-5.5, 5.5], z: [-4.1, 4.1] },
+};
+
+export const camAt = (f) => {
+  const c = camBaseAt(f), S = shotAt(f), F = FIT[S.id];
+  if (F && F.fovAdd) c.fov += F.fovAdd;
+  if (F && F.back) {
+    const dx = c.pos[0] - c.look[0], dz = c.pos[2] - c.look[2];
+    const len = Math.hypot(dx, dz) || 1;
+    let bx = c.pos[0] + dx / len * F.back, bz = c.pos[2] + dz / len * F.back;
+    const R = ROOM[S.set];
+    if (R) { bx = clamp(bx, R.x[0] + 0.3, R.x[1] - 0.3); bz = clamp(bz, R.z[0] + 0.3, R.z[1] - 0.3); }
+    c.pos[0] = bx; c.pos[2] = bz;
+  }
+  return c;
+};
+
+export const actorsAt = (f, T) => {
+  const S = shotAt(f), F = FIT[S.id], list = actorsBaseAt(f, T);
+  if (F && (F.kx !== undefined && F.kx !== 1 || F.s !== undefined)) {
+    const C = camAt(f), B = SET_BOUNDS[S.set];
+    for (const a of list) {
+      if (F.kx !== undefined && F.kx !== 1) {
+        const dz = (C.look[2] - C.pos[2]) || 1e-6;
+        const t = (a.z - C.pos[2]) / dz;
+        const cx = C.pos[0] + (C.look[0] - C.pos[0]) * t;
+        a.x = clamp(cx + (a.x - cx) * F.kx, B.x[0], B.x[1]);
+      }
+      if (F.s !== undefined) a.s = F.s;
+    }
+  }
+  return list;
 };
