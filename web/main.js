@@ -598,28 +598,28 @@ const caseMona = new THREE.Group(); florence.add(caseMona);
   // Italian flag on the wall
   add(box(0.10, 1.80, 0.10), M.darkWood, 3.30, 2.30, BZ + 0.20, florence);
   plane(1.30, 0.86, texM(A.italianFlag(), 1, 1, '#ffffff', true), 3.68, 2.86, BZ + 0.21, florence);
-  // leather suitcase case body with black interior (sitting flush on table top y=0.94)
+  // leather suitcase case body with red-velvet lining (sitting flush on table top y=0.94)
   const cx = 0, cy = 0.94, cz = -1.05;
   add(box(1.50, 0.30, 1.00), M.leather, cx, cy + 0.15, cz, florence);
-  add(box(1.38, 0.02, 0.88), M.void, cx, cy + 0.305, cz, florence, { cast: false });
+  add(box(1.38, 0.02, 0.88), M.velvetRed, cx, cy + 0.305, cz, florence, { cast: false });
   for (const x of [cx - 0.52, cx + 0.52]) add(box(0.05, 0.32, 1.00), M.brass, x, cy + 0.16, cz, florence);
   add(box(0.16, 0.06, 0.05), M.brass, cx, cy + 0.16, cz + 0.52, florence);
   add(new THREE.TorusGeometry(0.10, 0.022, 6, 14), M.brass, cx, cy + 0.36, cz, florence);
   // hinged lid (rotates open around the back edge z = cz - 0.50)
   caseLid.position.set(cx, cy + 0.30, cz - 0.50);
   add(box(1.50, 0.14, 1.00), M.leather, 0, 0.07, 0.50, caseLid);
-  add(box(1.38, 0.02, 0.88), M.void, 0, -0.01, 0.50, caseLid, { cast: false });
+  add(box(1.38, 0.02, 0.88), M.velvetRed, 0, -0.01, 0.50, caseLid, { cast: false });
   for (const x of [-0.52, 0.52]) add(box(0.05, 0.15, 1.00), M.brass, x, 0.08, 0.50, caseLid);
-  // false bottom panel (lifts up on one side to reveal the hidden compartment)
-  falseBottom.position.set(cx, cy + 0.35, cz + 0.45);
-  add(box(1.34, 0.035, 0.84), M.darkWood, 0, 0, -0.42, falseBottom);
-  add(box(1.28, 0.008, 0.78), M.velvet, 0, 0.022, -0.42, falseBottom, { cast: false });
-  // real Mona Lisa hidden in the false bottom, revealed as the lid & panel open
+  // false bottom panel (swings out to the left around its left hinge, exposing the hidden compartment)
+  falseBottom.position.set(cx - 0.67, cy + 0.35, cz);
+  add(box(1.30, 0.035, 0.82), M.darkWood, 0.65, 0, 0, falseBottom);
+  add(box(1.24, 0.008, 0.76), M.velvet, 0.65, 0.022, 0, falseBottom, { cast: false });
+  // real Mona Lisa in the hidden compartment, propped up toward the camera
   const fw = 0.06, fd = 0.08;
-  add(box(0.56 + fw * 2, 0.84 + fw * 2, fd), M.gilt, 0, 0, 0, caseMona);
-  add(new THREE.PlaneGeometry(0.56, 0.84), M.monaPainting, 0, 0, fd / 2 + 0.012, caseMona, { cast: false });
-  caseMona.position.set(cx, cy + 0.22, cz);
-  caseMona.rotation.set(-Math.PI / 2, 0, 0);
+  add(box(0.72 + fw * 2, 1.04 + fw * 2, fd), M.gilt, 0, 0, 0, caseMona);
+  add(new THREE.PlaneGeometry(0.72, 1.04), M.monaPainting, 0, 0, fd / 2 + 0.012, caseMona, { cast: false });
+  caseMona.position.set(cx, cy + 0.61, cz - 0.06);
+  caseMona.rotation.set(-Math.PI / 2 + 0.55, 0, 0);
   // arched window with Florence dome silhouette
   add(box(1.50, 2.10, 0.12), M.giltDark, -3.20, 2.25, BZ + 0.16, florence);
   add(box(1.34, 1.94, 0.05), M.windowDark, -3.20, 2.25, BZ + 0.22, florence);
@@ -680,31 +680,31 @@ const finalMona = new THREE.Group(); finalSet.add(finalMona);
   add(tbox(3.4, 0.10, 1.30, 1.3), M.walnut, 0, 0.86, -0.95, finalSet);
   add(box(3.48, 0.04, 1.38), M.darkWood, 0, 0.92, -0.95, finalSet);
   for (const x of [-1.55, 1.55]) for (const z of [-1.48, -0.42]) add(new THREE.CylinderGeometry(0.055, 0.045, 0.82, 10), M.darkWood, x, 0.41, z, finalSet);
-  // empty gilded frame leaning behind the table
+  // empty gilded frame leaning behind the table (blank linen canvas, never a black void)
   const ef = new THREE.Group(); ef.position.set(-1.25, 1.45, -2.35); ef.rotation.z = -0.10; finalSet.add(ef);
   add(box(1.30 + 0.22, 1.94 + 0.22, 0.11), M.gilt, 0, 0, 0, ef);
-  add(box(1.30, 1.94, 0.02), M.void, 0, 0, 0.06, ef, { cast: false });
-  // suitcase body with black interior
+  add(box(1.30, 1.94, 0.02), M.linen, 0, 0, 0.06, ef, { cast: false });
+  // suitcase body with red-velvet lining
   const cx = 0.20, cy = 0.94, cz = -0.95;
   add(box(1.70, 0.34, 1.12), M.leather, cx, cy + 0.17, cz, finalSet);
-  add(box(1.56, 0.02, 0.98), M.void, cx, cy + 0.345, cz, finalSet, { cast: false });
+  add(box(1.56, 0.02, 0.98), M.velvetRed, cx, cy + 0.345, cz, finalSet, { cast: false });
   for (const x of [cx - 0.60, cx + 0.60]) add(box(0.06, 0.35, 1.12), M.brass, x, cy + 0.17, cz, finalSet);
   add(box(0.18, 0.06, 0.06), M.brass, cx, cy + 0.17, cz + 0.58, finalSet);
   // lid hinged at back
   finalLid.position.set(cx, cy + 0.34, cz - 0.56);
   add(box(1.70, 0.14, 1.12), M.leather, 0, 0.07, 0.56, finalLid);
-  add(box(1.56, 0.02, 0.98), M.void, 0, -0.01, 0.56, finalLid, { cast: false });
+  add(box(1.56, 0.02, 0.98), M.velvetRed, 0, -0.01, 0.56, finalLid, { cast: false });
   for (const x of [-0.60, 0.60]) add(box(0.06, 0.15, 1.12), M.brass, x, 0.08, 0.56, finalLid);
-  // lifted false bottom
-  finalBottom.position.set(cx, cy + 0.39, cz + 0.50);
-  add(box(1.52, 0.04, 0.96), M.darkWood, 0, 0, -0.48, finalBottom);
-  add(box(1.44, 0.008, 0.88), M.velvet, 0, 0.024, -0.48, finalBottom, { cast: false });
-  // Mona Lisa in the hidden compartment
+  // false bottom swings out to the left around its left hinge
+  finalBottom.position.set(cx - 0.76, cy + 0.39, cz);
+  add(box(1.48, 0.04, 0.92), M.darkWood, 0.74, 0, 0, finalBottom);
+  add(box(1.40, 0.008, 0.86), M.velvet, 0.74, 0.024, 0, finalBottom, { cast: false });
+  // Mona Lisa in the hidden compartment, propped up toward the camera
   const fw = 0.06, fd = 0.08;
-  add(box(0.62 + fw * 2, 0.92 + fw * 2, fd), M.gilt, 0, 0, 0, finalMona);
-  add(new THREE.PlaneGeometry(0.62, 0.92), M.monaPainting, 0, 0, fd / 2 + 0.012, finalMona, { cast: false });
-  finalMona.position.set(cx, cy + 0.24, cz);
-  finalMona.rotation.set(-Math.PI / 2, 0, 0);
+  add(box(0.78 + fw * 2, 1.14 + fw * 2, fd), M.gilt, 0, 0, 0, finalMona);
+  add(new THREE.PlaneGeometry(0.78, 1.14), M.monaPainting, 0, 0, fd / 2 + 0.012, finalMona, { cast: false });
+  finalMona.position.set(cx, cy + 0.68, cz - 0.06);
+  finalMona.rotation.set(-Math.PI / 2 + 0.55, 0, 0);
   // newspaper + small Italian flag + lamp on the table surface
   paperOn(finalSet, M.newsFront, 0.56, 0.74, -1.30, 0.945, -0.95, 0.12);
   add(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 8), M.darkWood, 1.48, 1.21, -1.25, finalSet);
@@ -934,16 +934,16 @@ function worldState(W_, f) {
   gavel.position.y = 1.38 + W_.gavel * 0.12;
 
   // ---- Suitcase with false bottom (Florence & final still life) ----
-  const setSuitcase = (lid, bottom, panel, open, lift, baseY) => {
+  const setSuitcase = (lid, bottom, panel, open, lift, rest) => {
     lid.rotation.x = -open * 2.05;
-    bottom.rotation.x = lift * 1.18;
-    // Mona Lisa lies in the black-lined hidden compartment, revealed as the false bottom lifts
-    panel.visible = lift > 0.12;
-    panel.position.y = baseY + 0.32 + Math.min(lift, 0.25) * 0.20;
-    panel.rotation.x = -Math.PI / 2;
+    bottom.rotation.z = lift * 2.05;
+    // Mona Lisa rises out of the red-velvet hidden compartment as the false bottom swings open
+    panel.visible = lift > 0.06;
+    panel.position.set(rest[0], rest[1] + lift * 0.05, rest[2]);
+    panel.rotation.x = -Math.PI / 2 + 0.55 * Math.min(1, lift * 1.2);
   };
-  setSuitcase(caseLid, falseBottom, caseMona, W_.suitOpen, W_.falseBottom, 0.94);
-  setSuitcase(finalLid, finalBottom, finalMona, W_.finalOpen, W_.finalOpen * 0.9, 0.94);
+  setSuitcase(caseLid, falseBottom, caseMona, W_.suitOpen, W_.falseBottom, [0, 1.55, -1.11]);
+  setSuitcase(finalLid, finalBottom, finalMona, W_.finalOpen, W_.finalOpen * 0.9, [0.20, 1.62, -1.01]);
 }
 
 const swapForNd = (on) => {
